@@ -1,0 +1,14 @@
+[project]
+name = "moonlight"
+version = "0.1.0"
+description = "Moon-phase WS2812B lamp for Raspberry Pi Zero 2 W"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+pi = ["rpi_ws281x>=5.0"]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

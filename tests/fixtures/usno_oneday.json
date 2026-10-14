@@ -1,0 +1,20 @@
+{
+  "apiversion": "4.0.1",
+  "geometry": {"coordinates": [-87.63, 41.88], "type": "Point"},
+  "properties": {
+    "data": {
+      "closestphase": {"day": 10, "month": 10, "phase": "New Moon", "time": "10:50", "year": 2026},
+      "curphase": "Waning Crescent",
+      "day": 9,
+      "day_of_week": "Friday",
+      "fracillum": "1%",
+      "isdst": false,
+      "label": null,
+      "month": 10,
+      "moondata": [{"phen": "Rise", "time": "05:51"}, {"phen": "Upper Transit", "time": "11:50"}, {"phen": "Set", "time": "17:38"}],
+      "tz": -5.0,
+      "year": 2026
+    }
+  },
+  "type": "Feature"
+}
