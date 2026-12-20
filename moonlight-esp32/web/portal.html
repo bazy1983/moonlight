@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moonlight setup</title>
+<style>
+  :root {
+    --bg: #f5f4f0; --card: #ffffff; --text: #1d1d22; --muted: #6b6b75; --line: #e3e1da;
+    --accent: #3b5bdb; --accent-text: #ffffff; --warn: #c92a2a; --warn-bg: #fff0f0; --ok: #2b8a3e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1016; --card: #181b24; --text: #eceef4; --muted: #9096a8; --line: #2a2f3d;
+      --accent: #8ea2ff; --accent-text: #0e1016; --warn: #ff8787; --warn-bg: #2a1618; --ok: #69db7c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 480px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  label { display: block; font-weight: 600; margin: 14px 0 6px; }
+  label:first-child { margin-top: 0; }
+  input, select { width: 100%; font: inherit; color: var(--text); background: var(--bg);
+                  border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; }
+  .pw { display: flex; gap: 8px; }
+  .pw input { flex: 1; min-width: 0; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+           border-radius: 10px; padding: 10px 14px; cursor: pointer; }
+  button.primary { width: 100%; background: var(--accent); color: var(--accent-text); border-color: var(--accent);
+                   font-weight: 600; padding: 13px; margin-top: 6px; }
+  button:disabled { opacity: .6; }
+  .link { background: none; border: 0; color: var(--accent); padding: 6px 0; }
+  .note { font-size: 14px; color: var(--muted); margin: 8px 0 0; }
+  .loc-note { background: var(--bg); border-radius: 10px; padding: 10px 12px; font-size: 14px; margin: 0 0 10px; }
+  .error { background: var(--warn-bg); color: var(--warn); border: 1px solid currentColor; border-radius: 10px;
+           padding: 10px 12px; margin-bottom: 14px; }
+  .bar { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 14px 0; }
+  .bar span { display: block; height: 100%; width: 0; background: #2f9e44; animation: fill 25s ease-out forwards; }
+  @keyframes fill { to { width: 90%; } }
+  ol { padding-left: 20px; margin: 8px 0 0; }
+  li { margin: 6px 0; }
+  code { font-size: 15px; font-weight: 600; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🌙 Moonlight setup</h1>
+  <p class="lead">Connect the lamp to your Wi-Fi so it can follow the moon.</p>
+
+  <div class="error" id="error" role="alert" hidden></div>
+
+  <form id="form" class="card" autocomplete="off">
+    <label for="network">Wi-Fi network</label>
+    <select id="network" required></select>
+    <button type="button" class="link" id="rescan">Don’t see it? Scan again</button>
+    <div id="hidden-row" hidden>
+      <label for="ssid">Network name</label>
+      <input id="ssid" maxlength="32" autocapitalize="off" autocorrect="off" spellcheck="false">
+    </div>
+
+    <div id="pw-row">
+      <label for="password">Wi-Fi password</label>
+      <div class="pw">
+        <input id="password" type="password" maxlength="63" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button type="button" id="show-pw" aria-pressed="false">Show</button>
+      </div>
+    </div>
+
+    <label for="location">Your location</label>
+    <p class="loc-note">This service needs your current location to get the moon phase at your location.</p>
+    <button type="button" class="link" id="use-location">📍 Use my current location</button>
+    <div id="auto-loc" class="loc-note" hidden>
+      📍 The lamp will detect your location from your internet connection once it’s connected.
+      <button type="button" class="link" id="type-location">Type it instead</button>
+    </div>
+    <div id="manual-loc">
+    <input id="location" required maxlength="100" placeholder="Zip code or city" autocomplete="postal-code">
+    <label for="country">Country</label>
+    <select id="country">
+      <option value="">Any</option>
+      <option value="us" selected>United States</option>
+      <option value="ca">Canada</option>
+      <option value="gb">United Kingdom</option>
+      <option value="au">Australia</option>
+      <option value="de">Germany</option>
+      <option value="fr">France</option>
+      <option value="in">India</option>
+      <option value="mx">Mexico</option>
+      <option value="br">Brazil</option>
+      <option value="jp">Japan</option>
+    </select>
+    <p class="note">The country helps when you enter a zip code. Choose “Any” for a city name elsewhere.</p>
+    </div>
+
+    <button type="submit" class="primary" id="submit">Connect</button>
+  </form>
+
+  <section class="card" id="connecting" hidden>
+    <h1 style="font-size: 20px">Connecting to <span id="joining-name"></span>…</h1>
+    <div class="bar"><span></span></div>
+    <p>The lamp is joining your Wi-Fi. <strong>Watch the green bar on the lamp</strong> — this page will lose
+       its connection in a moment; that’s expected.</p>
+    <ol>
+      <li>When the green bar is full, the lamp shows the moon.</li>
+      <li>Reconnect this phone to <strong id="joining-name-2"></strong>.</li>
+      <li>To change color or hours, open <code id="settings-url"></code></li>
+    </ol>
+    <p class="note">If the lamp pulses blue again, the connection didn’t work. Join “moonlight-wifi” again to see why.</p>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const OTHER = "\u0000other";
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Something went wrong");
+  return data;
+}
+
+function showError(msg) {
+  $("error").textContent = msg || "";
+  $("error").hidden = !msg;
+}
+
+function fillNetworks(networks) {
+  const sel = $("network");
+  sel.replaceChildren();
+  const ph = new Option(networks.length ? "Choose a network" : "No networks found", "");
+  ph.disabled = true; ph.selected = true;
+  sel.add(ph);
+  for (const n of networks) {
+    const bars = n.signal >= 70 ? "▂▄▆█" : n.signal >= 45 ? "▂▄▆" : n.signal >= 25 ? "▂▄" : "▂";
+    const opt = new Option(`${n.ssid}  ${bars}${n.secure ? "  🔒" : ""}`, n.ssid);
+    opt.dataset.secure = n.secure ? "1" : "";
+    sel.add(opt);
+  }
+  sel.add(new Option("Other (hidden network)…", OTHER));
+  onNetworkChange();
+}
+
+function onNetworkChange() {
+  const opt = $("network").selectedOptions[0];
+  const other = opt && opt.value === OTHER;
+  $("hidden-row").hidden = !other;
+  $("ssid").required = other;
+  $("pw-row").hidden = !!opt && opt.value !== "" && !other && !opt.dataset.secure;
+}
+
+function showConnecting(ssid, hostname) {
+  $("form").hidden = true;
+  showError("");
+  $("connecting").hidden = false;
+  $("joining-name").textContent = ssid;
+  $("joining-name-2").textContent = ssid;
+  $("settings-url").textContent = `http://${hostname}.local`;
+}
+
+let autoLocation = false;
+function setAutoLocation(on) {
+  autoLocation = on;
+  $("auto-loc").hidden = !on;
+  $("manual-loc").hidden = on;
+  $("use-location").hidden = on;
+  $("location").required = !on;
+}
+// The lamp has no internet yet (and browsers block GPS on plain-HTTP pages), so it
+// looks the location up from your internet connection right after joining your Wi-Fi.
+$("use-location").onclick = () => setAutoLocation(true);
+$("type-location").onclick = () => { setAutoLocation(false); $("location").focus(); };
+
+$("network").onchange = onNetworkChange;
+$("show-pw").onclick = (e) => {
+  const pw = $("password");
+  const show = pw.type === "password";
+  pw.type = show ? "text" : "password";
+  e.target.textContent = show ? "Hide" : "Show";
+  e.target.setAttribute("aria-pressed", show);
+};
+$("rescan").onclick = async () => {
+  if (!confirm("Scanning turns off “moonlight-wifi” for about 15 seconds. Your phone may need to rejoin it. Continue?")) return;
+  await api("/api/rescan", {}).catch(() => {});
+  $("rescan").textContent = "Scanning… rejoin “moonlight-wifi” if your phone disconnects";
+  setTimeout(load, 20000);
+};
+
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  const sel = $("network").value;
+  const ssid = sel === OTHER ? $("ssid").value.trim() : sel;
+  const password = $("pw-row").hidden ? "" : $("password").value;
+  if (!ssid) return showError("Choose a Wi-Fi network.");
+  if (password && password.length < 8) return showError("Wi-Fi passwords are at least 8 characters.");
+  $("submit").disabled = true;
+  try {
+    const res = await api("/api/setup", autoLocation
+      ? { ssid, password, location: "", country: "", location_source: "auto" }
+      : { ssid, password, location: $("location").value, country: $("country").value });
+    showConnecting(ssid, res.hostname);
+  } catch (err) {
+    showError(err.message);
+    $("submit").disabled = false;
+  }
+};
+
+async function load() {
+  try {
+    const st = await api("/api/portal");
+    fillNetworks(st.networks || []);
+    if (st.mode === "connecting") return showConnecting(st.joining || "your Wi-Fi", st.hostname);
+    showError(st.error);
+    $("rescan").textContent = "Don’t see it? Scan again";
+  } catch (err) {
+    showError("Can’t reach the lamp. Make sure this phone is connected to “moonlight-wifi”.");
+  }
+}
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moonlight</title>
+<style>
+  :root {
+    --bg: #f5f4f0; --card: #ffffff; --text: #1d1d22; --muted: #6b6b75; --line: #e3e1da;
+    --accent: #3b5bdb; --accent-text: #ffffff; --ok: #2b8a3e; --warn: #c92a2a; --led-off: #d9d7d0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1016; --card: #181b24; --text: #eceef4; --muted: #9096a8; --line: #2a2f3d;
+      --accent: #8ea2ff; --accent-text: #0e1016; --ok: #69db7c; --warn: #ff8787; --led-off: #2a2f3d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  html, body { overflow-x: hidden; }
+  main { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 16px; display: flex; align-items: center; gap: 8px; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+  .row label { flex: 1 1 120px; }
+  .row > * { min-width: 0; }
+  .muted { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+  .phase { font-size: 26px; font-weight: 650; margin: 0; }
+  .big { font-size: 40px; font-weight: 700; }
+  .chip { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+  .chip.ok { color: var(--ok); border-color: currentColor; }
+  .chip.bad { color: var(--warn); border-color: currentColor; }
+  .strip { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 4px; padding: 8px; border-radius: 10px; background: #000; overflow: hidden; }
+  .strip-row { display: flex; align-items: center; gap: 8px; }
+  .strip-label { flex: none; font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: #8a8f9c;
+                 text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .strip-leds { flex: 1; min-width: 0; display: grid; gap: 3px; }
+  .strip-leds span { height: 14px; border-radius: 3px; background: var(--led-off); transition: background .15s; }
+  input[type=text], input[type=number], input[type=time] {
+    font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 10px; min-width: 0; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  input[type=color] { width: 48px; height: 36px; border: 1px solid var(--line); border-radius: 8px; background: none; padding: 2px; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+           border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button.danger { color: var(--warn); border-color: currentColor; }
+  button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .swatch { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); flex: none; }
+  .switch { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .switch input { width: 20px; height: 20px; accent-color: var(--accent); }
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--text); color: var(--bg);
+           padding: 8px 16px; border-radius: 99px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🌙 Moonlight</h1>
+
+  <section class="card">
+    <div class="row" style="justify-content: space-between; margin-top: 0">
+      <div>
+        <p class="phase" id="phase-name">Loading…</p>
+        <div class="muted" id="phase-meta"></div>
+      </div>
+      <div class="big" id="phase-pct"></div>
+    </div>
+    <div class="strip" id="strip" aria-label="Live LED preview"></div>
+    <div class="row muted" style="margin-bottom: 0">
+      <span id="net-chip" class="chip">checking…</span>
+      <span id="sched-chip" class="chip"></span>
+      <span id="preview-chip" class="chip" hidden>previewing</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Light</h2>
+    <div class="seg" role="group" aria-label="Color mode">
+      <button id="mode-white" type="button">White</button>
+      <button id="mode-color" type="button">Custom color</button>
+    </div>
+    <div id="white-controls">
+      <div class="row">
+        <span class="swatch" id="kelvin-swatch"></span>
+        <label for="kelvin">Color temperature <strong id="kelvin-val"></strong></label>
+      </div>
+      <input type="range" id="kelvin" min="2000" max="6500" step="100">
+      <div class="row seg">
+        <button type="button" data-k="3000">Warm 3000K</button>
+        <button type="button" data-k="4000">Neutral 4000K</button>
+        <button type="button" data-k="5000">Daylight 5000K</button>
+      </div>
+    </div>
+    <div id="color-controls" class="row" hidden>
+      <input type="color" id="color" aria-label="LED color">
+      <span class="muted" id="color-val"></span>
+    </div>
+    <div class="row"><label for="brightness">Brightness <strong id="brightness-val"></strong></label></div>
+    <input type="range" id="brightness" min="0.05" max="1" step="0.05">
+  </section>
+
+  <section class="card">
+    <h2>Schedule</h2>
+    <label class="switch"><input type="checkbox" id="sched-on"> Only light up during set hours</label>
+    <div id="sched-controls">
+      <div class="row">
+        <label for="on-time">Turn on at</label><input type="time" id="on-time" required>
+      </div>
+      <div class="row">
+        <label for="off-time">Turn off at</label><input type="time" id="off-time" required>
+      </div>
+      <div class="row">
+        <label for="dur-h">Stay on for</label>
+        <span style="display: flex; align-items: center; gap: 6px">
+          <input type="number" id="dur-h" min="0" max="24" style="width: 64px"> h
+          <input type="number" id="dur-m" min="0" max="59" step="5" style="width: 64px"> min
+        </span>
+      </div>
+      <p class="muted">Setting how long it stays on moves the turn-off time.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Location</h2>
+    <p class="muted">This service needs your location to get the moon phase at your location.</p>
+    <div class="row">
+      <input type="text" id="location" placeholder="Zip code or city" style="flex: 1 1 180px" autocomplete="postal-code">
+      <input type="text" id="country" placeholder="Country (e.g. US)" maxlength="2" style="width: 150px">
+    </div>
+    <div class="row">
+      <button type="button" class="primary" id="save-location">Save location</button>
+      <button type="button" id="use-location">📍 Use my current location</button>
+    </div>
+    <p class="muted" id="location-found"></p>
+  </section>
+
+  <section class="card">
+    <h2>LED strip</h2>
+    <div class="row">
+      <label for="led-count">Number of LEDs</label>
+      <input type="number" id="led-count" min="1" max="1000" style="width: 100px">
+      <button type="button" id="save-leds">Apply</button>
+    </div>
+    <div class="row">
+      <label for="power-limit">Power supply limit (A)</label>
+      <input type="number" id="power-limit" min="0.5" max="200" step="0.5" placeholder="none" style="width: 100px">
+      <button type="button" id="save-power">Apply</button>
+    </div>
+    <p class="muted" id="power-info"></p>
+  </section>
+
+  <section class="card">
+    <h2>Device</h2>
+    <div class="row">
+      <button type="button" id="preview">Preview a lunar month</button>
+      <button type="button" class="danger" id="reset-wifi">Reset Wi-Fi…</button>
+    </div>
+    <p class="muted">Reset Wi-Fi turns on the “moonlight-wifi” network so you can connect the lamp to a different router.</p>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let settings = null;
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove("show"), 1600);
+}
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+async function save(changes, quiet) {
+  try {
+    settings = await api("/api/settings", changes);
+    render();
+    if (!quiet) toast("Saved");
+  } catch (e) {
+    toast("Not saved: " + e.message);
+    render();
+  }
+}
+
+const debounced = {};
+function saveSoon(key, value) {
+  clearTimeout(debounced[key]);
+  debounced[key] = setTimeout(() => save({ [key]: value }, true), 250);
+}
+
+// Same approximation the lamp uses (Tanner Helland).
+function kelvinToHex(k) {
+  const t = Math.min(40000, Math.max(1000, k)) / 100;
+  const c = (x) => Math.max(0, Math.min(255, Math.round(x)));
+  const r = t <= 66 ? 255 : 329.698727446 * Math.pow(t - 60, -0.1332047592);
+  const g = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * Math.pow(t - 60, -0.0755148492);
+  const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+  return "#" + [r, g, b].map((v) => c(v).toString(16).padStart(2, "0")).join("");
+}
+
+const toMin = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
+const toHHMM = (min) => { min = ((min % 1440) + 1440) % 1440; return String(Math.floor(min / 60)).padStart(2, "0") + ":" + String(min % 60).padStart(2, "0"); };
+const spanMin = (a, b) => ((toMin(b) - toMin(a)) % 1440 + 1440) % 1440 || 1440;
+
+function render() {
+  const s = settings;
+  const custom = !!s.color_hex;
+  $("mode-white").setAttribute("aria-pressed", !custom);
+  $("mode-color").setAttribute("aria-pressed", custom);
+  $("white-controls").hidden = custom;
+  $("color-controls").hidden = !custom;
+  $("kelvin").value = s.color_temp_k;
+  $("kelvin-val").textContent = s.color_temp_k + "K";
+  $("kelvin-swatch").style.background = kelvinToHex(s.color_temp_k);
+  document.querySelectorAll("[data-k]").forEach((b) => b.setAttribute("aria-pressed", Number(b.dataset.k) === s.color_temp_k));
+  $("color").value = s.color_hex || kelvinToHex(s.color_temp_k);
+  $("color-val").textContent = $("color").value.toUpperCase();
+  $("brightness").value = s.brightness;
+  $("brightness-val").textContent = Math.round(s.brightness * 100) + "%";
+
+  $("sched-on").checked = s.schedule_enabled;
+  $("sched-controls").hidden = !s.schedule_enabled;
+  $("on-time").value = s.on_time;
+  $("off-time").value = s.off_time;
+  const span = spanMin(s.on_time, s.off_time);
+  $("dur-h").value = Math.floor(span / 60);
+  $("dur-m").value = span % 60;
+
+  const current = s.location_source !== "search";
+  $("location").placeholder = current ? "Using your current location" : "Zip code or city";
+  if (document.activeElement !== $("location")) $("location").value = s.location_query;
+  if (document.activeElement !== $("country")) $("country").value = s.country.toUpperCase();
+  $("location-found").textContent = locationText(s);
+  if (document.activeElement !== $("led-count")) $("led-count").value = s.led_count;
+  if (document.activeElement !== $("power-limit")) $("power-limit").value = s.power_limit_amps ?? "";
+}
+
+function renderPower(st) {
+  const full = st.full_moon_amps;
+  const limit = st.power_limit_amps;
+  let text = `At full moon the strip draws about ${full.toFixed(1)} A.`;
+  if (limit && full > limit) text += ` The lamp will dim it to stay under ${limit} A.`;
+  else if (limit) text += ` That's within your ${limit} A limit.`;
+  else text += " Set your supply's rating (with some margin) so the lamp never draws more.";
+  $("power-info").textContent = text;
+}
+
+function locationText(s) {
+  if (s.location_source === "search" && !s.location_query) return "No location set";
+  if (!s.timezone) return s.location_source === "auto" ? "Detecting your location from your internet connection…" : "Looking up…";
+  if (s.location_source === "auto") return `Current location: ${s.location_name} (approximate, from your internet connection) · ${s.timezone}`;
+  if (s.location_source === "device") return `Current location: ${s.location_name} · ${s.timezone}`;
+  return `Found: ${s.location_name} (${s.timezone})`;
+}
+
+async function pollStatus() {
+  try {
+    const st = await api("/api/status");
+    const p = st.phase;
+    $("phase-name").textContent = p ? p.name : "Waiting for moon data…";
+    $("phase-pct").textContent = p ? Math.round(p.illumination * 100) + "%" : "";
+    $("phase-meta").textContent = p ? p.date + " · " + (p.source === "usno" ? "US Naval Observatory" : "calculated on the lamp") : "";
+    const chip = $("net-chip");
+    chip.className = "chip " + (st.online === false ? "bad" : st.online ? "ok" : "");
+    chip.textContent = st.offline_alert ? "offline — alert on" : st.online === false ? "offline" : st.online ? "online" : "online status unknown";
+    $("sched-chip").textContent = st.lit_now ? "lit now" : "off (outside schedule)";
+    $("preview-chip").hidden = !st.previewing;
+    renderPower(st);
+    if (settings && !settings.timezone && (settings.location_query || settings.location_source !== "search")) {
+      settings = await api("/api/settings");
+      render();
+    }
+  } catch (e) {
+    $("net-chip").className = "chip bad";
+    $("net-chip").textContent = "lamp unreachable";
+  }
+}
+
+// Live strip preview: rows of at most 40 LEDs (fewer if the screen is narrow), labelled 1–40, 41–80, ...
+const MAX_PER_ROW = 40;
+const MIN_LED_PX = 5, LED_GAP_PX = 3, LABEL_GAP_PX = 8;
+let stripLeds = [];
+let stripLayout = "";
+let lastPixels = [];
+
+function labelWidth(strip, text) {
+  const probe = document.createElement("span");
+  probe.className = "strip-label";
+  probe.style.visibility = "hidden";
+  probe.style.position = "absolute";  // out of the flex column, so it shrinks to its text
+  probe.textContent = text;
+  strip.appendChild(probe);
+  const w = probe.getBoundingClientRect().width;
+  probe.remove();
+  return Math.ceil(w);
+}
+
+function layoutStrip(n) {
+  const strip = $("strip");
+  const pad = 16;  // .strip padding, both sides
+  const widest = labelWidth(strip, `${n}–${n}`);
+  const room = strip.clientWidth - pad - widest - LABEL_GAP_PX;
+  const fits = Math.max(1, Math.floor((room + LED_GAP_PX) / (MIN_LED_PX + LED_GAP_PX)));
+  const perRow = Math.max(1, Math.min(MAX_PER_ROW, fits, n));
+  const key = `${n}:${perRow}`;
+  if (key === stripLayout) return;
+  stripLayout = key;
+  stripLeds = [];
+  const rows = [];
+  for (let start = 0; start < n; start += perRow) {
+    const end = Math.min(n, start + perRow);
+    const row = document.createElement("div");
+    row.className = "strip-row";
+    const label = document.createElement("span");
+    label.className = "strip-label";
+    label.style.width = widest + "px";
+    label.textContent = end - start === 1 ? `${start + 1}` : `${start + 1}–${end}`;
+    const leds = document.createElement("div");
+    leds.className = "strip-leds";
+    leds.style.gridTemplateColumns = `repeat(${perRow}, minmax(0, 1fr))`;
+    for (let i = start; i < end; i++) {
+      const led = document.createElement("span");
+      led.title = `LED ${i + 1}`;
+      leds.appendChild(led);
+      stripLeds.push(led);
+    }
+    row.append(label, leds);
+    rows.push(row);
+  }
+  strip.replaceChildren(...rows);
+}
+
+function paintStrip(pixels) {
+  lastPixels = pixels;
+  if (!pixels.length) return;
+  layoutStrip(pixels.length);
+  pixels.forEach((hex, i) => { stripLeds[i].style.background = hex === "#000000" ? "" : hex; });
+}
+
+new ResizeObserver(() => paintStrip(lastPixels)).observe($("strip"));
+
+async function pollFrame() {
+  if (!document.hidden) {
+    try {
+      const { pixels } = await api("/api/frame");
+      paintStrip(pixels);
+    } catch (e) { /* status poll reports errors */ }
+  }
+  setTimeout(pollFrame, 300);
+}
+
+// --- wiring -----------------------------------------------------------------
+$("mode-white").onclick = () => save({ color_hex: null });
+$("mode-color").onclick = () => save({ color_hex: kelvinToHex(settings.color_temp_k) });
+$("kelvin").oninput = (e) => {
+  const k = Number(e.target.value);
+  settings.color_temp_k = k;
+  render();
+  saveSoon("color_temp_k", k);
+};
+document.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => save({ color_temp_k: Number(b.dataset.k) })));
+$("color").oninput = (e) => {
+  settings.color_hex = e.target.value;
+  $("color-val").textContent = e.target.value.toUpperCase();
+  saveSoon("color_hex", e.target.value);
+};
+$("brightness").oninput = (e) => {
+  settings.brightness = Number(e.target.value);
+  $("brightness-val").textContent = Math.round(settings.brightness * 100) + "%";
+  saveSoon("brightness", settings.brightness);
+};
+$("sched-on").onchange = (e) => save({ schedule_enabled: e.target.checked });
+$("on-time").onchange = (e) => e.target.value && save({ on_time: e.target.value });
+$("off-time").onchange = (e) => e.target.value && save({ off_time: e.target.value });
+const onDuration = () => {
+  const mins = Math.min(1440, Math.max(5, Number($("dur-h").value) * 60 + Number($("dur-m").value)));
+  save({ off_time: toHHMM(toMin(settings.on_time) + mins) });
+};
+$("dur-h").onchange = onDuration;
+$("dur-m").onchange = onDuration;
+$("save-location").onclick = () => {
+  if (!$("location").value.trim()) return toast("Enter a zip code or city");
+  save({ location_source: "search", location_query: $("location").value, country: $("country").value.toLowerCase() });
+};
+// Browsers share precise (GPS) location only with HTTPS pages. The lamp is plain HTTP on your
+// network, so usually the lamp looks up its approximate location from the internet connection.
+$("use-location").onclick = async () => {
+  const btn = $("use-location");
+  btn.disabled = true;
+  btn.textContent = "Locating…";
+  const byConnection = () => save({ location_source: "auto", location_query: "", country: "" });
+  try {
+    if (window.isSecureContext && navigator.geolocation) {
+      const pos = await new Promise((ok, fail) =>
+        navigator.geolocation.getCurrentPosition(ok, fail, { timeout: 10000, maximumAge: 600000 }));
+      await save({ location_source: "device", location_query: "", country: "",
+                   latitude: Number(pos.coords.latitude.toFixed(4)), longitude: Number(pos.coords.longitude.toFixed(4)) });
+    } else {
+      await byConnection();
+    }
+  } catch (e) {
+    await byConnection();  // permission denied or timed out
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "📍 Use my current location";
+  }
+};
+$("save-leds").onclick = () => save({ led_count: Number($("led-count").value) });
+$("save-power").onclick = () => {
+  const v = $("power-limit").value.trim();
+  save({ power_limit_amps: v === "" ? null : Number(v) }).then(pollStatus);
+};
+$("preview").onclick = async () => { await api("/api/preview", {}); toast("Previewing for 20 seconds"); pollStatus(); };
+$("reset-wifi").onclick = async () => {
+  if (!confirm("Disconnect the lamp from this Wi-Fi and start setup mode?\n\nConnect to the “moonlight-wifi” network afterwards to set it up again.")) return;
+  await api("/api/reset-wifi", {}).catch(() => {});
+  toast("Starting setup mode…");
+};
+
+(async () => {
+  settings = await api("/api/settings");
+  render();
+  pollStatus();
+  setInterval(pollStatus, 3000);
+  pollFrame();
+})();
+</script>
+</body>
+</html>

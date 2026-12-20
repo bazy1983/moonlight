@@ -1,0 +1,129 @@
+// Host-side tests for the pure logic: `pio test -e native`.
+// Expected values were produced by the Raspberry Pi (Python) version, so both lamps behave the same.
+#include <unity.h>
+
+#include <cmath>
+
+#include "color.h"
+#include "moon_calc.h"
+#include "power.h"
+#include "render.h"
+#include "scenes.h"
+#include "schedule.h"
+
+using namespace ml;
+
+static const RGB W{1, 1, 1};
+
+static void assert_frame(const Frame& f, const char* pattern) {  // '#' = W, '.' = off
+  TEST_ASSERT_EQUAL_size_t(std::char_traits<char>::length(pattern), f.size());
+  for (size_t i = 0; i < f.size(); i++) TEST_ASSERT_TRUE_MESSAGE(f[i] == (pattern[i] == '#' ? W : OFF), pattern);
+}
+
+void test_kelvin() {
+  TEST_ASSERT_TRUE((kelvin_to_rgb(4000) == RGB{255, 206, 166}));
+  TEST_ASSERT_TRUE((kelvin_to_rgb(2700) == RGB{255, 167, 87}));
+  TEST_ASSERT_TRUE((kelvin_to_rgb(6500) == RGB{255, 254, 250}));
+}
+
+void test_hex() {
+  RGB c;
+  TEST_ASSERT_TRUE(hex_to_rgb("#FFCEA6", c));
+  TEST_ASSERT_TRUE((c == RGB{255, 206, 166}));
+  TEST_ASSERT_TRUE(hex_to_rgb("f0a", c));
+  TEST_ASSERT_TRUE((c == RGB{255, 0, 170}));
+  TEST_ASSERT_FALSE(hex_to_rgb("#12345", c));
+  TEST_ASSERT_FALSE(hex_to_rgb("#GGGGGG", c));
+  TEST_ASSERT_EQUAL_STRING("#FFCEA6", rgb_to_hex({255, 206, 166}).c_str());
+}
+
+void test_moon_frame() {
+  assert_frame(moon_frame(7, 0.5, true, W), "..###..");
+  assert_frame(moon_frame(10, 0.25, false, W), "#........#");
+  assert_frame(moon_frame(5, 1.0, true, W), "#####");
+  assert_frame(moon_frame(5, 0.0, true, W), ".....");
+  assert_frame(moon_frame(5, 1.0, false, W), "#####");
+  assert_frame(moon_frame(4, 0.0, false, W), "....");
+}
+
+void test_progress_frame() {
+  Frame f = progress_frame(5, 0.5, GREEN);
+  TEST_ASSERT_TRUE(f[0] == GREEN);
+  TEST_ASSERT_TRUE(f[1] == GREEN);
+  TEST_ASSERT_TRUE((f[2] == RGB{0, 128, 0}));  // half-even rounding, like Python
+  TEST_ASSERT_TRUE(f[3] == OFF);
+}
+
+void test_breathing() {
+  TEST_ASSERT_FLOAT_WITHIN(1e-9, 0.0, breathing_level(0, 2));
+  TEST_ASSERT_FLOAT_WITHIN(1e-9, 1.0, breathing_level(1, 2));
+}
+
+void test_schedule() {
+  int a, b;
+  TEST_ASSERT_TRUE(parse_hhmm("18:00", a));
+  TEST_ASSERT_TRUE(parse_hhmm("06:30", b));
+  TEST_ASSERT_EQUAL(1080, a);
+  TEST_ASSERT_EQUAL(390, b);
+  TEST_ASSERT_FALSE(parse_hhmm("25:00", a));
+  TEST_ASSERT_FALSE(parse_hhmm("nope", a));
+  TEST_ASSERT_TRUE(schedule_is_on(23 * 60, 1080, 390));
+  TEST_ASSERT_TRUE(schedule_is_on(60, 1080, 390));
+  TEST_ASSERT_FALSE(schedule_is_on(12 * 60, 1080, 390));
+  TEST_ASSERT_TRUE(schedule_is_on(12 * 60, 600, 600));
+  TEST_ASSERT_EQUAL(750, schedule_duration(1080, 390));
+  TEST_ASSERT_EQUAL(1440, schedule_duration(600, 600));
+}
+
+void test_power() {
+  Frame f(10, RGB{255, 255, 255});
+  TEST_ASSERT_FLOAT_WITHIN(1e-9, 0.6, frame_amps(f));
+  TEST_ASSERT_FLOAT_WITHIN(1e-9, 0.5, limit_factor(f, 0.5, 0));       // no limit
+  TEST_ASSERT_FLOAT_WITHIN(1e-9, 0.5, limit_factor(f, 0.5, 1.0));     // under the limit
+  TEST_ASSERT_FLOAT_WITHIN(1e-9, (0.2 - 0.01) / 0.6, limit_factor(f, 1.0, 0.2));
+}
+
+void test_moon_calc() {
+  // Reference values from moonlight/moon_calc.py.
+  struct { double ts, fraction; bool waxing; } cases[] = {
+      {1766232000, 0.0017118782963522206, true},
+      {1700000000, 0.026982596478333565, true},
+      {1735732800, 0.027949133651357594, true},
+  };
+  for (auto& c : cases) {
+    double f;
+    bool w;
+    moon_illumination(c.ts, f, w);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, c.fraction, f);
+    TEST_ASSERT_EQUAL(c.waxing, w);
+  }
+  TEST_ASSERT_EQUAL_STRING("Waxing Gibbous", phase_name(0.7, true).c_str());
+  TEST_ASSERT_EQUAL_STRING("Last Quarter", phase_name(0.5, false).c_str());
+}
+
+void test_scheduled_scene_fades() {
+  int now = 12 * 60;
+  auto inner = std::make_shared<MoonScene>(1.0, true, RGB{200, 200, 200});
+  ScheduledScene s(inner, 18 * 60, 6 * 60, [&] { return now; });
+  TEST_ASSERT_TRUE(s.frame(3, 0)[0] == OFF);  // outside the window: off right away
+  TEST_ASSERT_FALSE(s.animated());
+  now = 19 * 60;
+  TEST_ASSERT_TRUE((s.frame(3, 1.5)[0] == RGB{100, 100, 100}));  // halfway through a 3 s fade
+  TEST_ASSERT_TRUE(s.animated());
+  TEST_ASSERT_TRUE((s.frame(3, 10)[0] == RGB{200, 200, 200}));
+  TEST_ASSERT_FALSE(s.animated());
+}
+
+int main(int, char**) {
+  UNITY_BEGIN();
+  RUN_TEST(test_kelvin);
+  RUN_TEST(test_hex);
+  RUN_TEST(test_moon_frame);
+  RUN_TEST(test_progress_frame);
+  RUN_TEST(test_breathing);
+  RUN_TEST(test_schedule);
+  RUN_TEST(test_power);
+  RUN_TEST(test_moon_calc);
+  RUN_TEST(test_scheduled_scene_fades);
+  return UNITY_END();
+}
