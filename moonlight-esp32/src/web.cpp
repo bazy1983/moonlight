@@ -17,6 +17,7 @@ static bool dns_running = false;
 static Lamp* lamp_;
 static Device* device_;
 static WifiNet* net_;
+static Ota* ota_;
 
 static void send_page(const char* start, const char* end) {
   server.sendHeader("Cache-Control", "no-store");
@@ -146,6 +147,8 @@ static void handle_get() {
     lamp_->settings().to_json(doc.to<JsonObject>());
   } else if (p == "/api/frame") {
     lamp_->frame_json(doc["pixels"].to<JsonArray>());
+  } else if (p == "/api/update") {
+    ota_->status_json(doc.to<JsonObject>());
   } else {
     return send_error(404, "not found");
   }
@@ -175,6 +178,17 @@ static void handle_post() {
     lamp_->reset_wifi();
     return;
   }
+  if (p == "/api/update/check" || p == "/api/update/install") {
+    if (p == "/api/update/check") {
+      ota_->request_check();
+    } else {
+      std::string err = ota_->request_install();
+      if (!err.empty()) return send_error(400, err);
+    }
+    JsonDocument doc;
+    ota_->status_json(doc.to<JsonObject>());
+    return send_json(202, doc);
+  }
   send_error(404, "not found");
 }
 
@@ -187,8 +201,9 @@ static void handle_any() {
     send_error(405, "method not allowed");
 }
 
-void web_begin(Lamp& lamp, Device& device, WifiNet& net) {
+void web_begin(Lamp& lamp, Device& device, WifiNet& net, Ota& ota) {
   lamp_ = &lamp;
+  ota_ = &ota;
   device_ = &device;
   net_ = &net;
   server.onNotFound(handle_any);  // one dispatcher for every path, like web.py

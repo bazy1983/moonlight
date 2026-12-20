@@ -1,0 +1,60 @@
+# Publish a release that both lamps can install from their settings page ("Software update").
+#
+#   1. Put the new version in VERSION (e.g. 0.3.0) and commit.
+#   2. git tag v0.3.0 && git push origin v0.3.0
+#
+# This runs the tests, builds the ESP32 firmware and creates the GitHub release. The Pi installs the
+# release's source; the ESP32 installs the attached moonlight-esp32.bin.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches VERSION
+        run: |
+          VERSION=$(tr -d '[:space:]' < VERSION)
+          if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match VERSION (${VERSION}). Update VERSION or retag." >&2
+            exit 1
+          fi
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('moonlight-esp32/platformio.ini') }}
+
+      - name: Install tools
+        run: pip install pytest platformio
+
+      - name: Raspberry Pi tests
+        run: pytest -q
+
+      - name: ESP32 tests
+        working-directory: moonlight-esp32
+        run: pio test -e native
+
+      - name: Build ESP32 firmware
+        working-directory: moonlight-esp32
+        run: |
+          pio run -e esp32dev
+          cp .pio/build/esp32dev/firmware.bin ../moonlight-esp32.bin
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" moonlight-esp32.bin --title "Moonlight ${VERSION}" --generate-notes

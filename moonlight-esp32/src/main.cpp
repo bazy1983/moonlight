@@ -12,6 +12,7 @@
 #include "device.h"
 #include "lamp.h"
 #include "moon.h"
+#include "ota.h"
 #include "settings.h"
 #include "timeutil.h"
 #include "watchdog.h"
@@ -25,6 +26,7 @@ static MoonService moon(store, [](const MoonPhase& p) { lamp.on_moon_update(p); 
 static Watchdog watchdog;
 static WifiNet net;
 static Device device(store, lamp, moon, watchdog, net);
+static Ota ota;
 
 // --- reset button: hold 5 s to forget Wi-Fi and start setup mode (port of button.py) ---------
 
@@ -62,6 +64,7 @@ static void worker(void*) {
   device.start();
   for (;;) {
     device.loop_step();
+    ota.poll();
     delay(100);
   }
 }
@@ -69,7 +72,7 @@ static void worker(void*) {
 void setup() {
   Serial.begin(115200);
   delay(200);
-  LOG("moonlight starting");
+  LOG("moonlight %s starting", MOONLIGHT_VERSION);
   if (!LittleFS.begin(true)) LOG("LittleFS unavailable: settings won't be saved");
 
   store.load();
@@ -89,7 +92,7 @@ void setup() {
   button_begin(s.button_pin);
 
   if (MDNS.begin(MOONLIGHT_HOSTNAME)) MDNS.addService("http", "tcp", 80);
-  web_begin(lamp, device, net);
+  web_begin(lamp, device, net, ota);
   LOG("settings page on http://%s.local", MOONLIGHT_HOSTNAME);
 
   // Wi-Fi and HTTPS (TLS) need a deep stack.

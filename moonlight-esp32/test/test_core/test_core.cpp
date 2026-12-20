@@ -10,6 +10,7 @@
 #include "render.h"
 #include "scenes.h"
 #include "schedule.h"
+#include "version.h"
 
 using namespace ml;
 
@@ -114,6 +115,16 @@ void test_scheduled_scene_fades() {
   TEST_ASSERT_FALSE(s.animated());
 }
 
+void test_versions() {
+  TEST_ASSERT_TRUE(version_newer("0.3.0", "0.2.0"));
+  TEST_ASSERT_TRUE(version_newer("v0.10.0", "0.9.9"));
+  TEST_ASSERT_TRUE(version_newer("1.0", "0.99.99"));
+  TEST_ASSERT_FALSE(version_newer("0.2.0", "0.2.0"));
+  TEST_ASSERT_FALSE(version_newer("v0.1.9", "0.2.0"));
+  TEST_ASSERT_FALSE(version_newer("1.2.0-beta", "1.2.0"));
+  TEST_ASSERT_FALSE(version_newer("nonsense", "0.0.1"));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_kelvin);
@@ -125,5 +136,6 @@ int main(int, char**) {
   RUN_TEST(test_power);
   RUN_TEST(test_moon_calc);
   RUN_TEST(test_scheduled_scene_fades);
+  RUN_TEST(test_versions);
   return UNITY_END();
 }

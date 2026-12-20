@@ -24,6 +24,7 @@ from .moon import STATE_DIR, MoonService
 from .network import FakeNetwork
 from .nm import NMNetwork
 from .strip import make_strip
+from .update import Updater, current_version
 from .watchdog import Watchdog
 from .web import make_server
 
@@ -66,7 +67,8 @@ def main() -> None:
     network = NMNetwork() if args.network == "nm" else FakeNetwork(saved_ssid=args.fake_saved_wifi or None)
     device = Device(store, lamp, moon, watchdog, network, probe, clock_ok)
     button = setup_reset_button(store.get().button_pin, device.reset_wifi)  # noqa: F841 (keep alive)
-    server = make_server(lamp, args.host, args.port, device=device)
+    updater = Updater(args.state_dir / "update", strip=args.strip)
+    server = make_server(lamp, args.host, args.port, device=device, updater=updater)
 
     # systemd stops us with SIGTERM: turn the LEDs off on the way out.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
@@ -77,7 +79,7 @@ def main() -> None:
         device.enter_setup()
     else:
         device.start()
-    log.info("settings page on http://%s:%d", args.host, server.server_address[1])
+    log.info("moonlight %s, settings page on http://%s:%d", current_version(), args.host, server.server_address[1])
     try:
         server.serve_forever()
     except KeyboardInterrupt:
