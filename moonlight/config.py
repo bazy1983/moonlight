@@ -35,11 +35,38 @@ class Settings:
     schedule_enabled: bool = False  # off = moon display is lit around the clock
     on_time: str = "18:00"          # HH:MM local time; may wrap past midnight
     off_time: str = "06:00"         # equal to on_time = on all day
+    # Clock drawn over the moon (see clock.py)
+    clock_enabled: bool = False
+    clock_seconds: bool = True
+    clock_hour_color: str = "#FF8C1A"
+    clock_minute_color: str = "#3D7BFF"
+    clock_second_color: str = "#FF2A2A"
+    clock_hour_width: int = 2       # LEDs, 1..5
+    clock_minute_width: int = 1
+    clock_second_tail: int = 3      # fading LEDs behind the second hand, 0..10
+    clock_smooth: bool = True
+    clock_markers: str = "quarters"  # off, quarters, hours
+    clock_marker_color: str = "#5A5A5A"
+    clock_flash: str = "ripple"     # off, pulse, ripple (top of the hour)
+    clock_flash_color: str = "#FFFFFF"
+    clock_moon_level: float = 0.5   # moon brightness behind the hands, 0..1
 
     def moon_color(self) -> RGB:
         if self.color_hex:
             return hex_to_rgb(self.color_hex)
         return kelvin_to_rgb(self.color_temp_k)
+
+    def clock_style(self):
+        from .clock import ClockStyle
+
+        return ClockStyle(
+            hour_color=hex_to_rgb(self.clock_hour_color), minute_color=hex_to_rgb(self.clock_minute_color),
+            second_color=hex_to_rgb(self.clock_second_color), marker_color=hex_to_rgb(self.clock_marker_color),
+            flash_color=hex_to_rgb(self.clock_flash_color), show_seconds=self.clock_seconds,
+            hour_width=self.clock_hour_width, minute_width=self.clock_minute_width,
+            second_tail=self.clock_second_tail, smooth=self.clock_smooth, markers=self.clock_markers,
+            flash=self.clock_flash, moon_level=self.clock_moon_level,
+        )
 
     def validate(self) -> None:
         if not 1 <= self.led_count <= 1000:
@@ -62,6 +89,19 @@ class Settings:
             raise ValueError("longitude out of range")
         if self.location_source == "device" and (self.latitude is None or self.longitude is None):
             raise ValueError("device location needs latitude and longitude")
+        for key in ("clock_hour_color", "clock_minute_color", "clock_second_color", "clock_marker_color",
+                    "clock_flash_color"):
+            hex_to_rgb(getattr(self, key))
+        if not (1 <= self.clock_hour_width <= 5 and 1 <= self.clock_minute_width <= 5):
+            raise ValueError("clock hand width must be between 1 and 5")
+        if not 0 <= self.clock_second_tail <= 10:
+            raise ValueError("second hand tail must be between 0 and 10")
+        if self.clock_markers not in ("off", "quarters", "hours"):
+            raise ValueError("clock_markers must be off, quarters or hours")
+        if self.clock_flash not in ("off", "pulse", "ripple"):
+            raise ValueError("clock_flash must be off, pulse or ripple")
+        if not 0.0 <= self.clock_moon_level <= 1.0:
+            raise ValueError("clock_moon_level must be between 0 and 1")
 
 
 def load(path: Path = DEFAULT_PATH) -> Settings:

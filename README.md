@@ -75,6 +75,14 @@ connection instead. That's accurate enough: the moon looks the same everywhere; 
 shows what the full moon draws at your settings, and the lamp dims any frame that would exceed the limit.
 Long strips need it: 300 LEDs in 4000K white draw about 15 A at full brightness.
 
+**Clock:** turn on **Show a clock on the ring** to draw hour, minute and second hands over the moon, with
+12 o'clock at the top of the ring (the strip is mounted with LED 1 at 9 o'clock, running counter-clockwise).
+Each hand has its own color, the hour and minute hands can be 1–5 LEDs wide, and the second hand can trail a
+fading tail. Options: smooth sweep (hands glide between LEDs), hour markers at 12·3·6·9 or every hour, a pulse
+or ripple at the top of each hour (**Try it** plays it now), and how bright the moon stays behind the hands.
+The clock follows the on/off schedule and steps aside for the red offline alert. **Circle view** above the
+settings shows the ring as it looks on the wall.
+
 **Software update:** tap **Check for updates** at the bottom of the settings page. If a newer release is
 published on GitHub, **Update to …** downloads it and runs its `setup.sh` (settings and Wi-Fi are kept). The lamp
 restarts when it's done, which takes a few minutes on a Pi Zero; the page reloads by itself. Lamps installed

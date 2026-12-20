@@ -1,6 +1,6 @@
 [project]
 name = "moonlight"
-version = "0.2.1"  # keep in step with VERSION
+version = "0.3.0"  # keep in step with VERSION
 description = "Moon-phase WS2812B lamp for Raspberry Pi Zero 2 W"
 requires-python = ">=3.9"
 dependencies = []

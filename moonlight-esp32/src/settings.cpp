@@ -14,6 +14,30 @@ ml::RGB Settings::moon_color() const {
   return ml::kelvin_to_rgb(color_temp_k);
 }
 
+static ml::RGB rgb(const std::string& hex) {
+  ml::RGB c;
+  ml::hex_to_rgb(hex, c);
+  return c;
+}
+
+ml::ClockStyle Settings::clock_style() const {
+  ml::ClockStyle s;
+  s.hour_color = rgb(clock_hour_color);
+  s.minute_color = rgb(clock_minute_color);
+  s.second_color = rgb(clock_second_color);
+  s.marker_color = rgb(clock_marker_color);
+  s.flash_color = rgb(clock_flash_color);
+  s.show_seconds = clock_seconds;
+  s.hour_width = clock_hour_width;
+  s.minute_width = clock_minute_width;
+  s.second_tail = clock_second_tail;
+  s.smooth = clock_smooth;
+  s.markers = clock_markers;
+  s.flash = clock_flash;
+  s.moon_level = clock_moon_level;
+  return s;
+}
+
 std::string Settings::validate() const {
   if (led_count < 1 || led_count > 1000) return "led_count must be between 1 and 1000";
   if (!(brightness >= 0.0 && brightness <= 1.0)) return "brightness must be between 0 and 1";
@@ -30,6 +54,17 @@ std::string Settings::validate() const {
   if (latitude && !(*latitude >= -90 && *latitude <= 90)) return "latitude out of range";
   if (longitude && !(*longitude >= -180 && *longitude <= 180)) return "longitude out of range";
   if (location_source == "device" && (!latitude || !longitude)) return "device location needs latitude and longitude";
+  for (const std::string* hex : {&clock_hour_color, &clock_minute_color, &clock_second_color, &clock_marker_color,
+                                 &clock_flash_color})
+    if (!ml::hex_to_rgb(*hex, c)) return "invalid hex color: " + *hex;
+  if (clock_hour_width < 1 || clock_hour_width > 5 || clock_minute_width < 1 || clock_minute_width > 5)
+    return "clock hand width must be between 1 and 5";
+  if (clock_second_tail < 0 || clock_second_tail > 10) return "second hand tail must be between 0 and 10";
+  if (clock_markers != "off" && clock_markers != "quarters" && clock_markers != "hours")
+    return "clock_markers must be off, quarters or hours";
+  if (clock_flash != "off" && clock_flash != "pulse" && clock_flash != "ripple")
+    return "clock_flash must be off, pulse or ripple";
+  if (!(clock_moon_level >= 0.0 && clock_moon_level <= 1.0)) return "clock_moon_level must be between 0 and 1";
   return "";
 }
 
@@ -59,6 +94,20 @@ void Settings::to_json(JsonObject o) const {
   o["schedule_enabled"] = schedule_enabled;
   o["on_time"] = on_time;
   o["off_time"] = off_time;
+  o["clock_enabled"] = clock_enabled;
+  o["clock_seconds"] = clock_seconds;
+  o["clock_hour_color"] = clock_hour_color;
+  o["clock_minute_color"] = clock_minute_color;
+  o["clock_second_color"] = clock_second_color;
+  o["clock_hour_width"] = clock_hour_width;
+  o["clock_minute_width"] = clock_minute_width;
+  o["clock_second_tail"] = clock_second_tail;
+  o["clock_smooth"] = clock_smooth;
+  o["clock_markers"] = clock_markers;
+  o["clock_marker_color"] = clock_marker_color;
+  o["clock_flash"] = clock_flash;
+  o["clock_flash_color"] = clock_flash_color;
+  o["clock_moon_level"] = clock_moon_level;
 }
 
 // --- reading JSON --------------------------------------------------------------------------
@@ -84,6 +133,13 @@ const Field FIELDS[] = {
     {"longitude", NUM, true, true},           {"timezone", STR, true, false},
     {"schedule_enabled", BOOL, false, true},  {"on_time", STR, false, true},
     {"off_time", STR, false, true},
+    {"clock_enabled", BOOL, false, true},     {"clock_seconds", BOOL, false, true},
+    {"clock_hour_color", STR, false, true},   {"clock_minute_color", STR, false, true},
+    {"clock_second_color", STR, false, true}, {"clock_hour_width", INT, false, true},
+    {"clock_minute_width", INT, false, true}, {"clock_second_tail", INT, false, true},
+    {"clock_smooth", BOOL, false, true},      {"clock_markers", STR, false, true},
+    {"clock_marker_color", STR, false, true}, {"clock_flash", STR, false, true},
+    {"clock_flash_color", STR, false, true},  {"clock_moon_level", NUM, false, true},
 };
 
 const Field* find_field(const char* key) {
@@ -136,6 +192,20 @@ void assign(Settings& s, const char* key, JsonVariantConst v) {
   else if (k == "schedule_enabled") s.schedule_enabled = v.as<bool>();
   else if (k == "on_time") s.on_time = trimmed(v.as<const char*>());
   else if (k == "off_time") s.off_time = trimmed(v.as<const char*>());
+  else if (k == "clock_enabled") s.clock_enabled = v.as<bool>();
+  else if (k == "clock_seconds") s.clock_seconds = v.as<bool>();
+  else if (k == "clock_hour_color") s.clock_hour_color = trimmed(v.as<const char*>());
+  else if (k == "clock_minute_color") s.clock_minute_color = trimmed(v.as<const char*>());
+  else if (k == "clock_second_color") s.clock_second_color = trimmed(v.as<const char*>());
+  else if (k == "clock_hour_width") s.clock_hour_width = v.as<int>();
+  else if (k == "clock_minute_width") s.clock_minute_width = v.as<int>();
+  else if (k == "clock_second_tail") s.clock_second_tail = v.as<int>();
+  else if (k == "clock_smooth") s.clock_smooth = v.as<bool>();
+  else if (k == "clock_markers") s.clock_markers = trimmed(v.as<const char*>());
+  else if (k == "clock_marker_color") s.clock_marker_color = trimmed(v.as<const char*>());
+  else if (k == "clock_flash") s.clock_flash = trimmed(v.as<const char*>());
+  else if (k == "clock_flash_color") s.clock_flash_color = trimmed(v.as<const char*>());
+  else if (k == "clock_moon_level") s.clock_moon_level = v.as<double>();
 }
 
 

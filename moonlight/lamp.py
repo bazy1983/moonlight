@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from datetime import datetime
 from typing import Any, Callable, Dict, Optional
 
@@ -12,7 +13,7 @@ from .color import rgb_to_hex
 from .config import LOCATION_KEYS, Settings, SettingsStore
 from .moon import MoonPhase, zone
 from .power import full_moon_amps
-from .scenes import BreathingScene, CycleScene, MoonScene, Scene, apply_schedule
+from .scenes import BreathingScene, ClockScene, CycleScene, MoonScene, Scene, apply_schedule
 from .strip import Strip
 from .watchdog import ALERT, ConnStatus
 from .watchdog import SETUP as LEVEL_SETUP
@@ -44,6 +45,7 @@ class Lamp:
         self.online: Optional[bool] = None
         self.last_online: Optional[str] = None
         self._preview_timer: Optional[threading.Timer] = None
+        self._flash_test_at: Optional[float] = None  # monotonic time "Try it" was pressed
         self._lock = threading.RLock()
 
     # --- inputs -------------------------------------------------------------
@@ -72,6 +74,17 @@ class Lamp:
             self._preview_timer = threading.Timer(seconds, self._end_preview)
             self._preview_timer.daemon = True
             self._preview_timer.start()
+
+    def test_flash(self) -> None:
+        """Play the clock's top-of-the-hour flash now, so it can be tried out on the settings page."""
+        self._flash_test_at = time.monotonic()
+        self.animator.set_scene(self.animator.scene)  # wake it to animate (scene time restarts; clock ignores it)
+
+    def _flash_test_elapsed(self) -> Optional[float]:
+        if self._flash_test_at is None:
+            return None
+        elapsed = time.monotonic() - self._flash_test_at
+        return elapsed if elapsed < 3.0 else None
 
     def set_override(self, scene: Optional[Scene]) -> None:
         """Show a status pattern (setup pulse, connecting progress) instead of the moon."""
@@ -112,6 +125,10 @@ class Lamp:
                 scene = MoonScene(self.phase.illumination, self.phase.waxing, s.moon_color())
             else:
                 scene = MoonScene(0.0, True, s.moon_color())  # dark until the first phase arrives
+            if s.clock_enabled and not self.offline_alert and self.clock_ok():
+                tz = zone(s)
+                scene = ClockScene(scene, s.clock_style(), now=lambda: datetime.now(tz),
+                                   test_flash=self._flash_test_elapsed)
             if self.clock_ok():  # without NTP the time is wrong: stay on rather than guess
                 scene = apply_schedule(scene, s)
             self.animator.set_scene(scene)

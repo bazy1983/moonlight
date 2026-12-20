@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 
+#include "clock.h"
 #include "color.h"
 #include "util.h"
 
@@ -27,8 +28,24 @@ struct Settings {
   bool schedule_enabled = false;  // off = moon display is lit around the clock
   std::string on_time = "18:00";  // HH:MM local time; may wrap past midnight
   std::string off_time = "06:00";  // equal to on_time = on all day
+  // Clock drawn over the moon (see clock.h)
+  bool clock_enabled = false;
+  bool clock_seconds = true;
+  std::string clock_hour_color = "#FF8C1A";
+  std::string clock_minute_color = "#3D7BFF";
+  std::string clock_second_color = "#FF2A2A";
+  int clock_hour_width = 2;   // LEDs, 1..5
+  int clock_minute_width = 1;
+  int clock_second_tail = 3;  // fading LEDs behind the second hand, 0..10
+  bool clock_smooth = true;
+  std::string clock_markers = "quarters";  // off, quarters, hours
+  std::string clock_marker_color = "#5A5A5A";
+  std::string clock_flash = "ripple";  // off, pulse, ripple (top of the hour)
+  std::string clock_flash_color = "#FFFFFF";
+  double clock_moon_level = 0.5;  // moon brightness behind the hands, 0..1
 
   ml::RGB moon_color() const;
+  ml::ClockStyle clock_style() const;
   std::string validate() const;  // empty = valid, else the error message
   void to_json(JsonObject obj) const;
 };

@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 
+#include "clock.h"
 #include "render.h"
 
 namespace ml {
@@ -78,6 +79,35 @@ class ScheduledScene : public Scene {
   double level_ = -1.0;  // < 0 = first frame, jump straight to the right state
   double target_ = -1.0;
   double last_t_ = 0.0;
+};
+
+struct LocalTime {
+  int hour, minute;
+  double second;  // with fraction
+};
+
+// Clock hands over a dimmed moon (see clock.h). `test_flash` returns seconds since "Try it" was
+// pressed on the settings page, or < 0.
+class ClockScene : public Scene {
+ public:
+  ClockScene(ScenePtr inner, ClockStyle style, std::function<LocalTime()> now, std::function<double()> test_flash)
+      : inner_(std::move(inner)), style_(std::move(style)), now_(std::move(now)), test_flash_(std::move(test_flash)) {}
+  // The second hand (or a flash) needs smooth frames; otherwise the animator's idle rate is enough.
+  bool animated() const override { return style_.show_seconds || flashing_ || inner_->animated(); }
+  Frame frame(int n, double t) override {
+    LocalTime now = now_();
+    double flash = test_flash_();
+    if (flash < 0) flash = flash_elapsed(now.minute, now.second);
+    flashing_ = flash >= 0 && style_.flash != "off";
+    return clock_frame(inner_->frame(n, t), style_, now.hour, now.minute, now.second, flash);
+  }
+
+ private:
+  ScenePtr inner_;
+  ClockStyle style_;
+  std::function<LocalTime()> now_;
+  std::function<double()> test_flash_;
+  bool flashing_ = false;
 };
 
 // Preview a whole lunar month in `duration` seconds.

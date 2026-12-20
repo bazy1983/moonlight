@@ -173,6 +173,10 @@ static void handle_post() {
     lamp_->preview();
     return send_ok();
   }
+  if (p == "/api/clock/flash") {
+    lamp_->test_flash();
+    return send_ok();
+  }
   if (p == "/api/reset-wifi") {
     send_ok();  // reply first: the network is about to change
     lamp_->reset_wifi();

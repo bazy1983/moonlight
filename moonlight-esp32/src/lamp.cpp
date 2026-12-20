@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+#include <sys/time.h>
+
 #include "power.h"
 #include "schedule.h"
 #include "timeutil.h"
@@ -28,6 +30,19 @@ void Lamp::preview(double seconds) {
   Guard g(mutex_);
   animator_.set_scene(std::make_shared<ml::CycleScene>(store_.get().moon_color(), seconds / 2));
   preview_until_ = mono() + seconds;
+}
+
+void Lamp::test_flash() {
+  flash_test_at_ = mono();
+  refresh();  // restarts the scene, waking the animator
+}
+
+static ml::LocalTime local_time() {
+  struct timeval tv;
+  gettimeofday(&tv, nullptr);
+  struct tm lt;
+  localtime_r(&tv.tv_sec, &lt);
+  return {lt.tm_hour, lt.tm_min, lt.tm_sec + tv.tv_usec / 1e6};
 }
 
 void Lamp::set_override(ml::ScenePtr scene) {
@@ -78,6 +93,12 @@ void Lamp::refresh() {
     scene = std::make_shared<ml::MoonScene>(phase_->illumination, phase_->waxing, s.moon_color());
   else
     scene = std::make_shared<ml::MoonScene>(0.0, true, s.moon_color());  // dark until the first phase arrives
+  if (s.clock_enabled && !offline_alert_ && tu::clock_ok()) {
+    scene = std::make_shared<ml::ClockScene>(scene, s.clock_style(), local_time, [this] {
+      double t = flash_test_at_ < 0 ? -1 : mono() - flash_test_at_;
+      return t < ml::FLASH_SECONDS ? t : -1;
+    });
+  }
   // Without NTP the time is wrong: stay on rather than guess.
   if (tu::clock_ok() && s.schedule_enabled) {
     int start = 0, stop = 0;

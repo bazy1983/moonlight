@@ -7,6 +7,7 @@
   GET  /api/frame      current LED colors, for the live preview on the page
   POST /api/preview    play a lunar month on the strip
   POST /api/reset-wifi go back to setup mode
+  POST /api/clock/flash play the top-of-the-hour flash now ("Try it")
   GET  /api/update     software version, latest release, update progress
   POST /api/update/check    ask GitHub for the latest release
   POST /api/update/install  download and install it (the lamp restarts)
@@ -52,6 +53,20 @@ EDITABLE = {
     "latitude": (int, float, type(None)),
     "longitude": (int, float, type(None)),
     "country": (str,),
+    "clock_enabled": (bool,),
+    "clock_seconds": (bool,),
+    "clock_hour_color": (str,),
+    "clock_minute_color": (str,),
+    "clock_second_color": (str,),
+    "clock_hour_width": (int,),
+    "clock_minute_width": (int,),
+    "clock_second_tail": (int,),
+    "clock_smooth": (bool,),
+    "clock_markers": (str,),
+    "clock_marker_color": (str,),
+    "clock_flash": (str,),
+    "clock_flash_color": (str,),
+    "clock_moon_level": (int, float),
 }
 
 
@@ -71,7 +86,7 @@ def clean_changes(body: Any) -> Dict[str, Any]:
                 raise ValueError(f"{key} is too long")
         if key == "color_hex" and value == "":
             value = None
-        if key in ("brightness", "power_limit_amps", "latitude", "longitude") and value is not None:
+        if key in ("brightness", "power_limit_amps", "latitude", "longitude", "clock_moon_level") and value is not None:
             value = float(value)
         changes[key] = value
     return changes
@@ -185,6 +200,9 @@ def make_handler(lamp: Lamp, device=None, updater=None):
                     self._json(200, asdict(settings))
                 elif path == "/api/preview":
                     lamp.preview()
+                    self._json(202, {"ok": True})
+                elif path == "/api/clock/flash":
+                    lamp.test_flash()
                     self._json(202, {"ok": True})
                 elif path == "/api/reset-wifi":
                     self._json(202, {"ok": True})  # reply first: the network is about to change

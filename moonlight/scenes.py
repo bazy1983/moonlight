@@ -132,6 +132,36 @@ class CycleScene(Scene):
         return render.moon_frame(n, illumination, p < 0.5, self.color)
 
 
+class ClockScene(Scene):
+    """Clock hands over a dimmed moon (see clock.py). `now` returns local time; `test_flash` returns
+    seconds since "Try it" was pressed on the settings page, or None."""
+
+    def __init__(self, inner: Scene, style, now: Callable[[], datetime] = datetime.now,
+                 test_flash: Callable[[], "float | None"] = lambda: None):
+        self.inner = inner
+        self.style = style
+        self.now = now
+        self.test_flash = test_flash
+        self._flashing = False
+
+    @property
+    def animated(self) -> bool:
+        # The second hand (or a sweeping minute hand / flash) needs smooth frames; otherwise once a
+        # second (the animator's idle rate) is enough for a minute hand.
+        return self.style.show_seconds or self._flashing or self.inner.animated
+
+    def frame(self, n: int, t: float) -> Frame:
+        from .clock import clock_frame, flash_elapsed
+
+        now = self.now()
+        second = now.second + now.microsecond / 1e6
+        flash = self.test_flash()
+        if flash is None:
+            flash = flash_elapsed(now.minute, second)
+        self._flashing = flash is not None and self.style.flash != "off"
+        return clock_frame(self.inner.frame(n, t), self.style, now.hour, now.minute, second, flash)
+
+
 def apply_schedule(scene: Scene, settings: "Settings") -> Scene:
     """Wrap a scene in the user's on/off window if the schedule is enabled."""
     if not settings.schedule_enabled:

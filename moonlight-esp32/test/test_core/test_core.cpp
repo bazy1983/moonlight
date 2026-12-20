@@ -11,6 +11,7 @@
 #include "scenes.h"
 #include "schedule.h"
 #include "version.h"
+#include "clock_cases.h"
 
 using namespace ml;
 
@@ -125,6 +126,31 @@ void test_versions() {
   TEST_ASSERT_FALSE(version_newer("nonsense", "0.0.1"));
 }
 
+void test_clock_matches_python() {
+  int k = 0;
+  for (const ClockCase& c : CLOCK_CASES) {
+    Frame base = moon_frame(c.n, c.illumination, c.waxing, CLOCK_MOON_COLOR);
+    Frame f = clock_frame(base, c.style, c.hour, c.minute, c.second, c.flash_t);
+    TEST_ASSERT_EQUAL(c.n, static_cast<int>(f.size()));
+    for (int i = 0; i < c.n; i++) {
+      char msg[64];
+      snprintf(msg, sizeof msg, "case %d, LED %d", k, i);
+      TEST_ASSERT_EQUAL_UINT8_MESSAGE(c.expected[3 * i], f[i].r, msg);
+      TEST_ASSERT_EQUAL_UINT8_MESSAGE(c.expected[3 * i + 1], f[i].g, msg);
+      TEST_ASSERT_EQUAL_UINT8_MESSAGE(c.expected[3 * i + 2], f[i].b, msg);
+    }
+    k++;
+  }
+}
+
+void test_ring_position() {
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 45, ring_position(60, 0.0));   // 12 o'clock
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 30, ring_position(60, 0.25));  // 3 o'clock
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 0, ring_position(60, 0.75));   // 9 o'clock = LED 1
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 1.0, flash_elapsed(0, 1.0));
+  TEST_ASSERT_TRUE(flash_elapsed(1, 0.5) < 0);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_kelvin);
@@ -137,5 +163,7 @@ int main(int, char**) {
   RUN_TEST(test_moon_calc);
   RUN_TEST(test_scheduled_scene_fades);
   RUN_TEST(test_versions);
+  RUN_TEST(test_ring_position);
+  RUN_TEST(test_clock_matches_python);
   return UNITY_END();
 }

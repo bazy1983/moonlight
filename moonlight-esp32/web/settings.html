@@ -52,6 +52,7 @@
     font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
     border-radius: 8px; padding: 8px 10px; min-width: 0; }
   input[type=range] { width: 100%; accent-color: var(--accent); }
+  select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; }
   input[type=color] { width: 48px; height: 36px; border: 1px solid var(--line); border-radius: 8px; background: none; padding: 2px; }
   button { font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--text);
            border-radius: 8px; padding: 8px 14px; cursor: pointer; }
@@ -133,6 +134,52 @@
         </span>
       </div>
       <p class="muted">Setting how long it stays on moves the turn-off time.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Clock</h2>
+    <label class="switch"><input type="checkbox" id="clock-on" data-clock="clock_enabled"> Show a clock on the ring</label>
+    <div id="clock-controls">
+      <p class="muted">Hands are drawn over the moon, with 12 o’clock at the top of the ring.</p>
+      <div class="row">
+        <label for="clock-hour-color">Hour hand</label>
+        <input type="color" id="clock-hour-color" data-clock="clock_hour_color" aria-label="Hour hand color">
+        <select data-clock="clock_hour_width" aria-label="Hour hand width"></select>
+      </div>
+      <div class="row">
+        <label for="clock-minute-color">Minute hand</label>
+        <input type="color" id="clock-minute-color" data-clock="clock_minute_color" aria-label="Minute hand color">
+        <select data-clock="clock_minute_width" aria-label="Minute hand width"></select>
+      </div>
+      <div class="row">
+        <label class="switch" style="flex: 1 1 120px"><input type="checkbox" data-clock="clock_seconds"> Second hand</label>
+        <input type="color" data-clock="clock_second_color" aria-label="Second hand color">
+      </div>
+      <div class="row clock-sec"><label for="clock-tail">Tail <strong id="clock-tail-val"></strong></label></div>
+      <input type="range" id="clock-tail" class="clock-sec" data-clock="clock_second_tail" min="0" max="10" step="1">
+      <label class="switch" style="margin: 10px 0"><input type="checkbox" data-clock="clock_smooth"> Smooth sweep (hands glide between LEDs)</label>
+      <div class="row">
+        <label>Hour markers</label>
+        <span class="seg" data-clock-choice="clock_markers">
+          <button type="button" data-value="off">Off</button>
+          <button type="button" data-value="quarters">12·3·6·9</button>
+          <button type="button" data-value="hours">Every hour</button>
+        </span>
+        <input type="color" data-clock="clock_marker_color" aria-label="Hour marker color">
+      </div>
+      <div class="row">
+        <label>On the hour</label>
+        <span class="seg" data-clock-choice="clock_flash">
+          <button type="button" data-value="off">Off</button>
+          <button type="button" data-value="pulse">Pulse</button>
+          <button type="button" data-value="ripple">Ripple</button>
+        </span>
+        <input type="color" data-clock="clock_flash_color" aria-label="Flash color">
+        <button type="button" id="clock-try">Try it</button>
+      </div>
+      <div class="row"><label for="clock-moon">Moon behind the hands <strong id="clock-moon-val"></strong></label></div>
+      <input type="range" id="clock-moon" data-clock="clock_moon_level" min="0" max="1" step="0.05">
     </div>
   </section>
 
@@ -268,7 +315,50 @@ function render() {
   $("location-found").textContent = locationText(s);
   if (document.activeElement !== $("led-count")) $("led-count").value = s.led_count;
   if (document.activeElement !== $("power-limit")) $("power-limit").value = s.power_limit_amps ?? "";
+  renderClock(s);
 }
+
+// --- clock ---------------------------------------------------------------------
+// Every control carries data-clock="<setting>"; choices are segmented buttons (data-clock-choice).
+document.querySelectorAll('select[data-clock]').forEach((sel) => {
+  for (let w = 1; w <= 5; w++) sel.add(new Option(w === 1 ? "1 LED wide" : `${w} LEDs wide`, w));
+});
+
+function renderClock(s) {
+  $("clock-controls").hidden = !s.clock_enabled;
+  document.querySelectorAll("[data-clock]").forEach((el) => {
+    const v = s[el.dataset.clock];
+    if (el.type === "checkbox") el.checked = v;
+    else if (document.activeElement !== el) el.value = el.type === "color" ? String(v).toLowerCase() : v;
+  });
+  document.querySelectorAll("[data-clock-choice]").forEach((seg) => {
+    seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.value === s[seg.dataset.clockChoice]));
+  });
+  document.querySelectorAll(".clock-sec").forEach((el) => (el.hidden = !s.clock_seconds));
+  $("clock-tail-val").textContent = s.clock_second_tail ? `${s.clock_second_tail} LED${s.clock_second_tail > 1 ? "s" : ""}` : "off";
+  $("clock-moon-val").textContent = Math.round(s.clock_moon_level * 100) + "%";
+  $("clock-try").disabled = s.clock_flash === "off";
+}
+
+function clockValue(el) {
+  if (el.type === "checkbox") return el.checked;
+  if (el.tagName === "SELECT" || el.type === "range") return Number(el.value);
+  return el.value;
+}
+document.querySelectorAll("[data-clock]").forEach((el) => {
+  const key = el.dataset.clock;
+  if (el.type === "checkbox" || el.tagName === "SELECT") {
+    el.onchange = () => save({ [key]: clockValue(el) });
+  } else {  // colors and sliders: update while dragging, save when it settles
+    el.oninput = () => { settings[key] = clockValue(el); renderClock(settings); saveSoon(key, settings[key]); };
+  }
+});
+document.querySelectorAll("[data-clock-choice]").forEach((seg) => {
+  seg.querySelectorAll("button").forEach((b) => (b.onclick = () => save({ [seg.dataset.clockChoice]: b.dataset.value })));
+});
+$("clock-try").onclick = async () => {
+  await api("/api/clock/flash", {}).catch((e) => toast(e.message));
+};
 
 function renderPower(st) {
   const full = st.full_moon_amps;
