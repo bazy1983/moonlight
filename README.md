@@ -83,6 +83,13 @@ or ripple at the top of each hour (**Try it** plays it now), and how bright the 
 The clock follows the on/off schedule and steps aside for the red offline alert. **Circle view** above the
 settings shows the ring as it looks on the wall.
 
+**Effects:** the **Effects** card plays a light effect instead of the moon, until you tap **Stop** or for a
+time you choose (1 minute to 2 hours). There are 16, in four groups: Calm (breathe, color fade, candle, aurora),
+Motion (comet, spinner, theater chase, bounce), Party (rainbow, twinkle, confetti, strobe) and Nature (ocean,
+fire, sunrise, lightning). Some take a color, and all have a speed. An effect plays even outside the schedule's
+hours. The strobe never flashes more than 3 times a second, whatever the speed, following the photosensitive
+epilepsy guideline.
+
 **Software update:** tap **Check for updates** at the bottom of the settings page. If a newer release is
 published on GitHub, **Update to …** downloads it and runs its `setup.sh` (settings and Wi-Fi are kept). The lamp
 restarts when it's done, which takes a few minutes on a Pi Zero; the page reloads by itself. Lamps installed

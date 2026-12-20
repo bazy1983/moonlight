@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "clock.h"
+#include "effects.h"
 #include "render.h"
 
 namespace ml {
@@ -108,6 +109,19 @@ class ClockScene : public Scene {
   std::function<LocalTime()> now_;
   std::function<double()> test_flash_;
   bool flashing_ = false;
+};
+
+// One effect from the library (see effects.h), played from the settings page.
+class EffectScene : public Scene {
+ public:
+  EffectScene(const Effect* effect, RGB color, double speed) : effect_(effect), color_(color), speed_(speed) {}
+  bool animated() const override { return true; }
+  Frame frame(int n, double t) override { return effect_frame(effect_->id, n, t, color_, speed_); }
+
+ private:
+  const Effect* effect_;
+  RGB color_;
+  double speed_;
 };
 
 // Preview a whole lunar month in `duration` seconds.

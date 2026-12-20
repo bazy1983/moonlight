@@ -284,3 +284,33 @@ def test_use_current_location_device_keeps_coordinates(app):
 
 def test_device_location_requires_coordinates(app):
     assert jcall(app, "/api/settings", {"location_source": "device"})[0] == 400
+
+
+def test_effects_play_and_stop(app):
+    code, data = jcall(app, "/api/effects")
+    assert code == 200 and len(data["effects"]) == 16
+    code, _ = jcall(app, "/api/effect", {"id": "rainbow", "speed": 2, "minutes": 5})
+    assert code == 202
+    effect = jcall(app, "/api/status")[1]["effect"]
+    assert effect["id"] == "rainbow" and effect["minutes"] == 5 and effect["until"]
+    app.animator.render_once()
+    assert len(set(app.animator.last_raw_frame)) > 10  # a rainbow, not the moon
+    jcall(app, "/api/settings", {"brightness": 0.3})
+    assert jcall(app, "/api/status")[1]["effect"]["id"] == "rainbow"  # settings changes keep it playing
+    app.lamp.offline_alert = True
+    app.lamp.refresh()
+    assert app.animator.scene.__class__.__name__ == "EffectScene"  # asked for, so it beats the alert
+    app.lamp.offline_alert = False
+    assert jcall(app, "/api/effect/stop", {})[0] == 202
+    assert jcall(app, "/api/status")[1]["effect"] is None
+    assert app.animator.scene.__class__.__name__ != "EffectScene"
+
+
+@pytest.mark.parametrize("body", [
+    {"id": "nope"}, {"id": "fire", "speed": 5}, {"id": "fire", "speed": True}, {"id": "fire", "minutes": 241},
+    {"id": "fire", "minutes": 1.5}, {"id": "fire", "color": "#12"}, {"id": "fire", "color": 7}, [],
+])
+def test_effect_rejects_bad_input(app, body):
+    code, data = jcall(app, "/api/effect", body)
+    assert code == 400 and data["error"]
+    assert jcall(app, "/api/status")[1]["effect"] is None

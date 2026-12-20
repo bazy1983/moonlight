@@ -66,7 +66,8 @@ The ESP32 only has 2.4 GHz Wi-Fi, so pick a 2.4 GHz network (most routers broadc
 
 Open **http://moonlight.local** on the same network: color temperature or custom color, brightness,
 on/off hours, location, number of LEDs, power supply limit, a 20-second preview of a whole lunar month,
-**Reset Wi-Fi**, **Software update** and the **Clock** (hands drawn over the moon, with colors and effects).
+**Reset Wi-Fi**, **Software update**, the **Clock** (hands drawn over the moon, with colors and effects) and the
+**Effects** library.
 See the Pi README for details; everything works the same.
 
 **Software update** checks this repository's GitHub releases and installs the attached `moonlight-esp32.bin`
@@ -109,8 +110,8 @@ handy for trying a software update from the newest release.
 
 The pure logic (rendering, scenes, colors, schedule, power limit, moon calculation) lives in
 `lib/moonlight_core` with no Arduino dependencies, and is tested on your computer against values from
-the Python version (`tools/gen_clock_cases.py` regenerates the clock's reference frames after a change to
-`moonlight/clock.py`):
+the Python version (`tools/gen_clock_cases.py` and `tools/gen_effect_cases.py` regenerate the reference frames after a change
+to `moonlight/clock.py` or `moonlight/effects.py`):
 
 ```sh
 pio test -e native

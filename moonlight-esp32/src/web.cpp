@@ -145,6 +145,18 @@ static void handle_get() {
     lamp_->status_json(doc.to<JsonObject>());
   } else if (p == "/api/settings") {
     lamp_->settings().to_json(doc.to<JsonObject>());
+  } else if (p == "/api/effects") {
+    JsonArray list = doc["effects"].to<JsonArray>();
+    for (int i = 0; i < ml::EFFECT_COUNT; i++) {
+      JsonObject e = list.add<JsonObject>();
+      e["id"] = ml::EFFECTS[i].id;
+      e["name"] = ml::EFFECTS[i].name;
+      e["group"] = ml::EFFECTS[i].group;
+      e["uses_color"] = ml::EFFECTS[i].uses_color;
+    }
+    doc["min_speed"] = ml::EFFECT_MIN_SPEED;
+    doc["max_speed"] = ml::EFFECT_MAX_SPEED;
+    doc["max_minutes"] = ml::EFFECT_MAX_MINUTES;
   } else if (p == "/api/frame") {
     lamp_->frame_json(doc["pixels"].to<JsonArray>());
   } else if (p == "/api/update") {
@@ -171,6 +183,35 @@ static void handle_post() {
   }
   if (p == "/api/preview") {
     lamp_->preview();
+    return send_ok();
+  }
+  if (p == "/api/effect") {
+    JsonDocument body;
+    if (!read_body(body)) return;
+    if (!body.is<JsonObject>()) return send_error(400, "expected a JSON object");
+    const ml::Effect* effect = body["id"].is<const char*>() ? ml::find_effect(body["id"].as<const char*>()) : nullptr;
+    if (!effect) return send_error(400, "unknown effect");
+    ml::RGB color{255, 255, 255};
+    if (!body["color"].isNull() && (!body["color"].is<const char*>() || !ml::hex_to_rgb(body["color"].as<const char*>(), color)))
+      return send_error(400, "color must be a hex color like #FF8800");
+    double speed = 1.0;
+    if (!body["speed"].isNull()) {
+      if (body["speed"].is<bool>() || !(body["speed"].is<double>() || body["speed"].is<long>())) speed = -1;
+      else speed = body["speed"].as<double>();
+      if (!(speed >= ml::EFFECT_MIN_SPEED && speed <= ml::EFFECT_MAX_SPEED))
+        return send_error(400, "speed must be between 0.25 and 3");
+    }
+    long minutes = 0;
+    if (!body["minutes"].isNull()) {
+      minutes = body["minutes"].is<bool>() || !body["minutes"].is<long>() ? -1 : body["minutes"].as<long>();
+      if (minutes < 0 || minutes > ml::EFFECT_MAX_MINUTES)
+        return send_error(400, "minutes must be a whole number from 0 to 240");
+    }
+    lamp_->play_effect(effect, color, speed, static_cast<int>(minutes));
+    return send_ok();
+  }
+  if (p == "/api/effect/stop") {
+    lamp_->stop_effect();
     return send_ok();
   }
   if (p == "/api/clock/flash") {

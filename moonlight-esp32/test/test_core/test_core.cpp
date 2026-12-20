@@ -12,6 +12,8 @@
 #include "schedule.h"
 #include "version.h"
 #include "clock_cases.h"
+#include "effects.h"
+#include "effect_cases.h"
 
 using namespace ml;
 
@@ -151,6 +153,28 @@ void test_ring_position() {
   TEST_ASSERT_TRUE(flash_elapsed(1, 0.5) < 0);
 }
 
+void test_effects_match_python() {
+  for (const EffectCase& c : EFFECT_CASES) {
+    Frame f = effect_frame(c.id, c.n, c.t, c.color, c.speed);
+    TEST_ASSERT_EQUAL(c.n, static_cast<int>(f.size()));
+    for (int i = 0; i < c.n; i++) {
+      char msg[96];
+      snprintf(msg, sizeof msg, "%s n=%d t=%g, LED %d", c.id, c.n, c.t, i);
+      TEST_ASSERT_EQUAL_UINT8_MESSAGE(c.expected[3 * i], f[i].r, msg);
+      TEST_ASSERT_EQUAL_UINT8_MESSAGE(c.expected[3 * i + 1], f[i].g, msg);
+      TEST_ASSERT_EQUAL_UINT8_MESSAGE(c.expected[3 * i + 2], f[i].b, msg);
+    }
+  }
+}
+
+void test_effect_library() {
+  TEST_ASSERT_EQUAL(16, EFFECT_COUNT);
+  TEST_ASSERT_NOT_NULL(find_effect("fire"));
+  TEST_ASSERT_NULL(find_effect("nope"));
+  TEST_ASSERT_NULL(find_effect(nullptr));
+  TEST_ASSERT_DOUBLE_WITHIN(1e-12, effect_rand(-3, -9), effect_rand(-3, -9));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_kelvin);
@@ -165,5 +189,7 @@ int main(int, char**) {
   RUN_TEST(test_versions);
   RUN_TEST(test_ring_position);
   RUN_TEST(test_clock_matches_python);
+  RUN_TEST(test_effect_library);
+  RUN_TEST(test_effects_match_python);
   return UNITY_END();
 }

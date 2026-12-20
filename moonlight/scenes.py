@@ -162,6 +162,22 @@ class ClockScene(Scene):
         return clock_frame(self.inner.frame(n, t), self.style, now.hour, now.minute, second, flash)
 
 
+class EffectScene(Scene):
+    """One effect from the library (see effects.py), played from the settings page."""
+
+    animated = True
+
+    def __init__(self, effect_id: str, color: RGB, speed: float = 1.0):
+        self.effect_id = effect_id
+        self.color = color
+        self.speed = speed
+
+    def frame(self, n: int, t: float) -> Frame:
+        from .effects import effect_frame
+
+        return effect_frame(self.effect_id, n, t, self.color, self.speed)
+
+
 def apply_schedule(scene: Scene, settings: "Settings") -> Scene:
     """Wrap a scene in the user's on/off window if the schedule is enabled."""
     if not settings.schedule_enabled:

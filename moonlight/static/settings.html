@@ -60,6 +60,8 @@
   button.danger { color: var(--warn); border-color: currentColor; }
   button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .effect-group { margin: 4px 0 12px; }
+  .effect-group h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
   .swatch { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); flex: none; }
   .switch { display: flex; align-items: center; gap: 10px; cursor: pointer; }
   .switch input { width: 20px; height: 20px; accent-color: var(--accent); }
@@ -134,6 +136,31 @@
         </span>
       </div>
       <p class="muted">Setting how long it stays on moves the turn-off time.</p>
+    </div>
+  </section>
+
+  <section class="card" id="effects-card">
+    <h2>Effects</h2>
+    <p class="muted">Tap an effect to play it instead of the moon. It plays even outside the schedule.</p>
+    <div id="effect-groups"></div>
+    <div class="row" id="effect-color-row">
+      <label for="effect-color">Color</label>
+      <input type="color" id="effect-color" value="#ffffff" aria-label="Effect color">
+    </div>
+    <div class="row"><label for="effect-speed">Speed <strong id="effect-speed-val"></strong></label></div>
+    <input type="range" id="effect-speed" min="0.25" max="3" step="0.25" value="1">
+    <div class="row">
+      <label for="effect-minutes">Play for</label>
+      <select id="effect-minutes">
+        <option value="0">Until I stop it</option>
+        <option value="1">1 minute</option><option value="5">5 minutes</option>
+        <option value="15">15 minutes</option><option value="30">30 minutes</option>
+        <option value="60">1 hour</option><option value="120">2 hours</option>
+      </select>
+    </div>
+    <div class="row" id="effect-playing" hidden>
+      <span id="effect-playing-text"></span>
+      <button type="button" class="danger" id="effect-stop">Stop</button>
     </div>
   </section>
 
@@ -390,6 +417,7 @@ async function pollStatus() {
     chip.textContent = st.offline_alert ? "offline — alert on" : st.online === false ? "offline" : st.online ? "online" : "online status unknown";
     $("sched-chip").textContent = st.lit_now ? "lit now" : "off (outside schedule)";
     $("preview-chip").hidden = !st.previewing;
+    renderEffect(st.effect);
     renderPower(st);
     if (settings && !settings.timezone && (settings.location_query || settings.location_source !== "search")) {
       settings = await api("/api/settings");
@@ -659,7 +687,87 @@ $("update-install").onclick = async () => {
   pollUpdate();
 };
 
+// --- effects ---------------------------------------------------------------------
+// The color, speed and duration you pick are remembered in this browser, not on the lamp.
+let effects = [], playing = null;
+const effectPrefs = JSON.parse(localStorage.getItem("moonlight.effect") || "{}");
+
+async function loadEffects() {
+  const data = await api("/api/effects");
+  effects = data.effects;
+  const groups = $("effect-groups");
+  groups.textContent = "";
+  for (const name of [...new Set(effects.map((e) => e.group))]) {
+    const box = document.createElement("div");
+    box.className = "effect-group";
+    const h = document.createElement("h3");
+    h.textContent = name;
+    const seg = document.createElement("div");
+    seg.className = "seg";
+    for (const e of effects.filter((e) => e.group === name)) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = e.name;
+      b.dataset.effect = e.id;
+      b.onclick = () => playEffect(e.id);
+      seg.append(b);
+    }
+    box.append(h, seg);
+    groups.append(box);
+  }
+  $("effect-color").value = effectPrefs.color || "#ffffff";
+  $("effect-speed").value = effectPrefs.speed || 1;
+  $("effect-minutes").value = effectPrefs.minutes || 0;
+  renderEffect(playing);
+}
+
+function effectChoice() {
+  return { color: $("effect-color").value, speed: Number($("effect-speed").value), minutes: Number($("effect-minutes").value) };
+}
+
+async function playEffect(id) {
+  const choice = effectChoice();
+  localStorage.setItem("moonlight.effect", JSON.stringify(choice));
+  try {
+    await api("/api/effect", { id, ...choice });
+    playing = { id, ...choice, until: choice.minutes ? Date.now() / 1000 + choice.minutes * 60 : null };
+    renderEffect(playing);
+  } catch (e) {
+    toast("Couldn't play: " + e.message);
+  }
+}
+
+function renderEffect(effect) {
+  playing = effect;
+  const shown = effects.find((e) => e.id === (effect && effect.id));
+  document.querySelectorAll("[data-effect]").forEach((b) => b.setAttribute("aria-pressed", !!effect && b.dataset.effect === effect.id));
+  $("effect-color-row").hidden = shown ? !shown.uses_color : false;
+  $("effect-speed-val").textContent = $("effect-speed").value + "×";
+  $("effect-playing").hidden = !effect;
+  if (effect) {
+    const name = shown ? shown.name : effect.id;
+    const left = effect.until ? Math.max(1, Math.round((effect.until - Date.now() / 1000) / 60)) : null;
+    $("effect-playing-text").textContent = left ? `Playing ${name} · ${left} min left` : `Playing ${name}`;
+  }
+}
+
+// Changing color or speed while an effect plays updates it on the lamp.
+$("effect-speed").oninput = () => renderEffect(playing);
+for (const id of ["effect-color", "effect-speed"]) {
+  $(id).onchange = () => { if (playing) playEffect(playing.id); else localStorage.setItem("moonlight.effect", JSON.stringify(effectChoice())); };
+}
+$("effect-minutes").onchange = () => localStorage.setItem("moonlight.effect", JSON.stringify(effectChoice()));
+$("effect-stop").onclick = async () => {
+  try {
+    await api("/api/effect/stop", {});
+    renderEffect(null);
+  } catch (e) {
+    toast(e.message);
+  }
+};
+
 (async () => {
+  loadEffects().catch(() => ($("effects-card").hidden = true));
   settings = await api("/api/settings");
   render();
   pollStatus();

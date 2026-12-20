@@ -8,6 +8,9 @@
   POST /api/preview    play a lunar month on the strip
   POST /api/reset-wifi go back to setup mode
   POST /api/clock/flash play the top-of-the-hour flash now ("Try it")
+  GET  /api/effects    the effects library
+  POST /api/effect     play one: {"id", "color": "#RRGGBB", "speed": 0.25..3, "minutes": 0 = until stopped}
+  POST /api/effect/stop  back to the moon
   GET  /api/update     software version, latest release, update progress
   POST /api/update/check    ask GitHub for the latest release
   POST /api/update/install  download and install it (the lamp restarts)
@@ -28,8 +31,10 @@ import threading
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
+from . import effects
+from .color import RGB, hex_to_rgb
 from .lamp import Lamp
 from .nm import HOTSPOT_IP
 
@@ -90,6 +95,25 @@ def clean_changes(body: Any) -> Dict[str, Any]:
             value = float(value)
         changes[key] = value
     return changes
+
+
+def effect_request(body: Any) -> Tuple[str, RGB, float, int]:
+    """Validate a POST /api/effect body; raises ValueError with a message for the page."""
+    if not isinstance(body, dict):
+        raise ValueError("expected a JSON object")
+    effect_id = body.get("id")
+    if effect_id not in effects.BY_ID:
+        raise ValueError("unknown effect")
+    color = body.get("color", "#FFFFFF")
+    if not isinstance(color, str):
+        raise ValueError("color must be a hex string")
+    color = hex_to_rgb(color)
+    speed, minutes = body.get("speed", 1.0), body.get("minutes", 0)
+    if isinstance(speed, bool) or not isinstance(speed, (int, float)) or not effects.MIN_SPEED <= speed <= effects.MAX_SPEED:
+        raise ValueError(f"speed must be between {effects.MIN_SPEED} and {effects.MAX_SPEED}")
+    if isinstance(minutes, bool) or not isinstance(minutes, int) or not 0 <= minutes <= effects.MAX_MINUTES:
+        raise ValueError(f"minutes must be a whole number from 0 to {effects.MAX_MINUTES}")
+    return effect_id, color, float(speed), minutes
 
 
 def _text(body: Any, key: str, limit: int = 100) -> str:
@@ -183,6 +207,9 @@ def make_handler(lamp: Lamp, device=None, updater=None):
                 self._json(200, lamp.status())
             elif path == "/api/settings":
                 self._json(200, asdict(lamp.store.get()))
+            elif path == "/api/effects":
+                self._json(200, {"effects": effects.catalog(), "min_speed": effects.MIN_SPEED,
+                                 "max_speed": effects.MAX_SPEED, "max_minutes": effects.MAX_MINUTES})
             elif path == "/api/frame":
                 self._json(200, {"pixels": lamp.frame_hex()})
             elif path == "/api/update" and updater:
@@ -200,6 +227,12 @@ def make_handler(lamp: Lamp, device=None, updater=None):
                     self._json(200, asdict(settings))
                 elif path == "/api/preview":
                     lamp.preview()
+                    self._json(202, {"ok": True})
+                elif path == "/api/effect":
+                    lamp.play_effect(*effect_request(self._body()))
+                    self._json(202, {"ok": True})
+                elif path == "/api/effect/stop":
+                    lamp.stop_effect()
                     self._json(202, {"ok": True})
                 elif path == "/api/clock/flash":
                     lamp.test_flash()

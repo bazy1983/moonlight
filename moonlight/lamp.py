@@ -9,11 +9,11 @@ from typing import Any, Callable, Dict, Optional
 
 from . import schedule
 from .animator import Animator
-from .color import rgb_to_hex
+from .color import RGB, rgb_to_hex
 from .config import LOCATION_KEYS, Settings, SettingsStore
 from .moon import MoonPhase, zone
 from .power import full_moon_amps
-from .scenes import BreathingScene, ClockScene, CycleScene, MoonScene, Scene, apply_schedule
+from .scenes import BreathingScene, ClockScene, CycleScene, EffectScene, MoonScene, Scene, apply_schedule
 from .strip import Strip
 from .watchdog import ALERT, ConnStatus
 from .watchdog import SETUP as LEVEL_SETUP
@@ -46,6 +46,8 @@ class Lamp:
         self.last_online: Optional[str] = None
         self._preview_timer: Optional[threading.Timer] = None
         self._flash_test_at: Optional[float] = None  # monotonic time "Try it" was pressed
+        self._effect: Optional[Dict[str, Any]] = None  # the effect playing from the page, if any
+        self._effect_timer: Optional[threading.Timer] = None
         self._lock = threading.RLock()
 
     # --- inputs -------------------------------------------------------------
@@ -74,6 +76,33 @@ class Lamp:
             self._preview_timer = threading.Timer(seconds, self._end_preview)
             self._preview_timer.daemon = True
             self._preview_timer.start()
+
+    def play_effect(self, effect_id: str, color: RGB, speed: float = 1.0, minutes: int = 0) -> None:
+        """Play an effect from the library instead of the moon, for `minutes` (0 = until stopped).
+        It shows even outside the schedule's hours or during the offline alert: someone asked for it."""
+        with self._lock:
+            self._cancel_preview()
+            self._cancel_effect_timer()
+            self._effect = {"id": effect_id, "color": rgb_to_hex(color), "speed": speed, "minutes": minutes,
+                            "until": time.time() + minutes * 60 if minutes else None}
+            self._effect_scene = EffectScene(effect_id, color, speed)
+            if minutes:
+                self._effect_timer = threading.Timer(minutes * 60.0, self.stop_effect)
+                self._effect_timer.daemon = True
+                self._effect_timer.start()
+            self.refresh()
+
+    def stop_effect(self) -> None:
+        with self._lock:
+            self._cancel_effect_timer()
+            if self._effect is not None:
+                self._effect = None
+                self.refresh()
+
+    def _cancel_effect_timer(self) -> None:
+        if self._effect_timer is not None:
+            self._effect_timer.cancel()
+            self._effect_timer = None
 
     def test_flash(self) -> None:
         """Play the clock's top-of-the-hour flash now, so it can be tried out on the settings page."""
@@ -119,6 +148,10 @@ class Lamp:
                 return
             if self._preview_timer is not None:
                 return  # the preview finishes on its own
+            if self._effect is not None:
+                if self.animator.scene is not self._effect_scene:
+                    self.animator.set_scene(self._effect_scene)  # don't restart it on settings changes
+                return
             if self.offline_alert:
                 scene = BreathingScene()
             elif self.phase:
@@ -153,6 +186,7 @@ class Lamp:
             "schedule_minutes": int(schedule.duration(start, stop).total_seconds() // 60),
             "lit_now": (not s.schedule_enabled) or schedule.is_on(now, start, stop),
             "previewing": self._preview_timer is not None,
+            "effect": None if self._effect is None else dict(self._effect),
             "online": self.online,
             "last_online": self.last_online,
             "offline_alert": self.offline_alert,

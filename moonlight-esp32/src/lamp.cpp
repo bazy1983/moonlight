@@ -26,8 +26,32 @@ std::string Lamp::update_settings(JsonObjectConst body, Settings& out) {
   return "";
 }
 
+void Lamp::play_effect(const ml::Effect* effect, ml::RGB color, double speed, int minutes) {
+  Guard g(mutex_);
+  preview_until_ = 0;
+  effect_ = effect;
+  effect_color_ = color;
+  effect_speed_ = speed;
+  effect_minutes_ = minutes;
+  effect_until_ = minutes ? mono() + minutes * 60.0 : 0;
+  effect_until_wall_ = minutes && tu::clock_ok() ? time(nullptr) + minutes * 60 : 0;
+  effect_scene_ = std::make_shared<ml::EffectScene>(effect, color, speed);
+  effect_shown_ = false;
+  refresh();
+}
+
+void Lamp::stop_effect() {
+  Guard g(mutex_);
+  if (!effect_) return;
+  effect_ = nullptr;
+  effect_scene_.reset();
+  effect_shown_ = false;
+  refresh();
+}
+
 void Lamp::preview(double seconds) {
   Guard g(mutex_);
+  effect_shown_ = false;
   animator_.set_scene(std::make_shared<ml::CycleScene>(store_.get().moon_color(), seconds / 2));
   preview_until_ = mono() + seconds;
 }
@@ -73,6 +97,7 @@ void Lamp::poll() {
     preview_until_ = 0;
     refresh();
   }
+  if (effect_ && effect_until_ > 0 && mono() >= effect_until_) stop_effect();
 }
 
 void Lamp::refresh() {
@@ -82,10 +107,17 @@ void Lamp::refresh() {
   animator_.set_brightness(s.brightness);
   animator_.set_power_limit(s.power_limit_amps.value_or(0));
   if (override_) {
+    effect_shown_ = false;
     animator_.set_scene(override_);
     return;
   }
   if (preview_until_ > 0) return;  // the preview finishes on its own
+  if (effect_) {
+    if (!effect_shown_) animator_.set_scene(effect_scene_);
+    effect_shown_ = true;
+    return;
+  }
+  effect_shown_ = false;
   ml::ScenePtr scene;
   if (offline_alert_)
     scene = std::make_shared<ml::BreathingScene>();
@@ -133,6 +165,16 @@ void Lamp::status_json(JsonObject o) {
   o["schedule_minutes"] = ml::schedule_duration(start, stop);
   o["lit_now"] = !s.schedule_enabled || ml::schedule_is_on(tu::minutes_now(), start, stop);
   o["previewing"] = preview_until_ > 0;
+  if (effect_) {
+    JsonObject e = o["effect"].to<JsonObject>();
+    e["id"] = effect_->id;
+    e["color"] = ml::rgb_to_hex(effect_color_);
+    e["speed"] = effect_speed_;
+    e["minutes"] = effect_minutes_;
+    if (effect_until_wall_) e["until"] = static_cast<double>(effect_until_wall_); else e["until"] = nullptr;
+  } else {
+    o["effect"] = nullptr;
+  }
   if (online_ < 0) o["online"] = nullptr; else o["online"] = online_ == 1;
   if (last_online_.empty()) o["last_online"] = nullptr; else o["last_online"] = last_online_;
   o["offline_alert"] = offline_alert_;
