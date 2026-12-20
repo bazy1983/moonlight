@@ -75,6 +75,11 @@ connection instead. That's accurate enough: the moon looks the same everywhere; 
 shows what the full moon draws at your settings, and the lamp dims any frame that would exceed the limit.
 Long strips need it: 300 LEDs in 4000K white draw about 15 A at full brightness.
 
+**Software update:** tap **Check for updates** at the bottom of the settings page. If a newer release is
+published on GitHub, **Update to …** downloads it and runs its `setup.sh` (settings and Wi-Fi are kept). The lamp
+restarts when it's done, which takes a few minutes on a Pi Zero; the page reloads by itself. Lamps installed
+before version 0.2.0 need one manual update (`./deploy.sh` or `setup.sh`) to get the button.
+
 ## Troubleshooting
 
 | Problem | Try |
@@ -86,6 +91,17 @@ Long strips need it: 300 LEDs in 4000K white draw about 15 A at full brightness.
 | Anything else | `journalctl -u moonlight -n 100` on the Pi |
 
 Remove with `sudo ./uninstall.sh` (add `--purge` to delete settings too).
+
+## Publishing a release
+
+Both lamps (Pi and ESP32) update from this repository's GitHub releases. To publish one:
+
+1. Put the new version in `VERSION` (e.g. `0.3.0`) and commit it to `main`.
+2. Tag and push: `git tag v0.3.0 && git push origin v0.3.0`.
+
+The [release workflow](.github/workflows/release.yml) runs the tests, builds the ESP32 firmware and
+creates the release with `moonlight-esp32.bin` attached. If an update fails on the Pi:
+`journalctl -u moonlight-update`.
 
 ## Development
 

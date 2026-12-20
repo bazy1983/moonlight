@@ -7,6 +7,9 @@
   GET  /api/frame      current LED colors, for the live preview on the page
   POST /api/preview    play a lunar month on the strip
   POST /api/reset-wifi go back to setup mode
+  GET  /api/update     software version, latest release, update progress
+  POST /api/update/check    ask GitHub for the latest release
+  POST /api/update/install  download and install it (the lamp restarts)
 
 In setup mode (hotspot running) the same server is the captive portal instead:
   GET  /               setup page
@@ -81,7 +84,7 @@ def _text(body: Any, key: str, limit: int = 100) -> str:
     return value
 
 
-def make_handler(lamp: Lamp, device=None):
+def make_handler(lamp: Lamp, device=None, updater=None):
     portal_url = f"http://{HOTSPOT_IP}/"
     hostname = socket.gethostname().split(".")[0]
 
@@ -167,6 +170,8 @@ def make_handler(lamp: Lamp, device=None):
                 self._json(200, asdict(lamp.store.get()))
             elif path == "/api/frame":
                 self._json(200, {"pixels": lamp.frame_hex()})
+            elif path == "/api/update" and updater:
+                self._json(200, updater.status())
             else:
                 self._json(404, {"error": "not found"})
 
@@ -184,6 +189,12 @@ def make_handler(lamp: Lamp, device=None):
                 elif path == "/api/reset-wifi":
                     self._json(202, {"ok": True})  # reply first: the network is about to change
                     lamp.reset_wifi()
+                elif path == "/api/update/check" and updater:
+                    updater.start_check()
+                    self._json(202, updater.status())
+                elif path == "/api/update/install" and updater:
+                    updater.start_install()
+                    self._json(202, updater.status())
                 else:
                     self._json(404, {"error": "not found"})
             except ValueError as e:  # includes bad JSON
@@ -195,7 +206,8 @@ def make_handler(lamp: Lamp, device=None):
     return Handler
 
 
-def make_server(lamp: Lamp, host: str = "0.0.0.0", port: int = 80, device: Optional[Any] = None) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer((host, port), make_handler(lamp, device))
+def make_server(lamp: Lamp, host: str = "0.0.0.0", port: int = 80, device: Optional[Any] = None,
+                updater: Optional[Any] = None) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer((host, port), make_handler(lamp, device, updater))
     server.daemon_threads = True
     return server

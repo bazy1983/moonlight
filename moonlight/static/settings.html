@@ -32,6 +32,8 @@
   .chip { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
   .chip.ok { color: var(--ok); border-color: currentColor; }
   .chip.bad { color: var(--warn); border-color: currentColor; }
+  .bad-text { color: var(--warn); }
+  a { color: var(--accent); }
   .strip { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 4px; padding: 8px; border-radius: 10px; background: #000; overflow: hidden; }
   .strip-row { display: flex; align-items: center; gap: 8px; }
   .strip-label { flex: none; font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: #8a8f9c;
@@ -161,6 +163,16 @@
       <button type="button" class="danger" id="reset-wifi">Reset Wi-Fi…</button>
     </div>
     <p class="muted">Reset Wi-Fi turns on the “moonlight-wifi” network so you can connect the lamp to a different router.</p>
+  </section>
+
+  <section class="card" id="update-card" hidden>
+    <h2>Software update</h2>
+    <p id="update-info"></p>
+    <div class="row">
+      <button type="button" id="update-check">Check for updates</button>
+      <button type="button" class="primary" id="update-install" hidden>Update now</button>
+      <a id="update-notes" href="#" target="_blank" rel="noopener" hidden>Release notes</a>
+    </div>
   </section>
 </main>
 <div id="toast" role="status"></div>
@@ -431,12 +443,81 @@ $("reset-wifi").onclick = async () => {
   toast("Starting setup mode…");
 };
 
+// --- software update ---------------------------------------------------------
+// The lamp checks GitHub only when asked. While an update installs, the lamp restarts; we keep
+// polling until it answers with the new version, then reload the page.
+let updateTarget = null;
+let updateTimer = null;
+const UPDATE_BUSY = ["checking", "downloading", "installing", "restarting"];
+
+function renderUpdate(st) {
+  $("update-card").hidden = false;
+  const v = `Version ${st.current}`;
+  const latest = st.latest;
+  let text;
+  if (st.state === "checking") text = `${v} · checking for updates…`;
+  else if (st.state === "downloading") text = `Downloading version ${latest}…` + (st.progress != null ? ` ${Math.round(st.progress * 100)}%` : "");
+  else if (st.state === "installing") text = `Installing version ${latest}…`;
+  else if (st.state === "restarting") text = `Installing version ${latest}. The lamp restarts when it's done (up to a few minutes); this page reloads by itself.`;
+  else if (st.state === "error") text = `${v} · ${st.error}`;
+  else if (latest) text = st.available ? `${v} · version ${latest} is available` : `${v} · up to date`;
+  else text = v;
+  $("update-info").textContent = text;
+  $("update-info").className = st.state === "error" ? "bad-text" : "";
+  const busy = UPDATE_BUSY.includes(st.state) || updateTarget !== null;
+  $("update-check").disabled = busy;
+  $("update-install").hidden = busy || !st.available;
+  $("update-install").textContent = `Update to ${latest}`;
+  $("update-notes").hidden = !st.available || !st.url;
+  if (st.url) $("update-notes").href = st.url;
+}
+
+async function pollUpdate() {
+  clearTimeout(updateTimer);
+  let st;
+  try {
+    st = await api("/api/update");
+  } catch (e) {
+    if (updateTarget) {  // restarting: not answering is expected
+      $("update-info").textContent = `Installing version ${updateTarget}. Waiting for the lamp to come back…`;
+      updateTimer = setTimeout(pollUpdate, 3000);
+    }
+    return;  // an older lamp without updates: the card stays hidden
+  }
+  if (updateTarget && st.current === updateTarget) {
+    toast(`Updated to version ${st.current}`);
+    setTimeout(() => location.reload(), 1500);
+    return;
+  }
+  if (updateTarget && st.state === "error") updateTarget = null;
+  renderUpdate(st);
+  if (UPDATE_BUSY.includes(st.state) || updateTarget) updateTimer = setTimeout(pollUpdate, 2000);
+}
+
+$("update-check").onclick = async () => {
+  try { renderUpdate(await api("/api/update/check", {})); } catch (e) { toast(e.message); }
+  pollUpdate();
+};
+$("update-install").onclick = async () => {
+  const label = $("update-install").textContent.replace("Update to ", "");
+  if (!confirm(`Install version ${label}?\n\nThe lamp restarts while it updates. Your settings and Wi-Fi are kept.`)) return;
+  try {
+    const st = await api("/api/update/install", {});
+    updateTarget = st.latest;
+    renderUpdate(st);
+  } catch (e) {
+    toast(e.message);
+  }
+  pollUpdate();
+};
+
 (async () => {
   settings = await api("/api/settings");
   render();
   pollStatus();
   setInterval(pollStatus, 3000);
   pollFrame();
+  pollUpdate();
 })();
 </script>
 </body>

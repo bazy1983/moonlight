@@ -13,7 +13,7 @@ shift
 cd "$(dirname "$0")"
 
 echo "Copying to $HOST:~/moonlight-src …"
-COPYFILE_DISABLE=1 tar czf - --no-xattrs --exclude __pycache__ moonlight setup.sh uninstall.sh README.md \
+COPYFILE_DISABLE=1 tar czf - --no-xattrs --exclude __pycache__ moonlight setup.sh uninstall.sh README.md VERSION \
   | ssh "$HOST" 'rm -rf ~/moonlight-src && mkdir -p ~/moonlight-src && tar xzf - -C ~/moonlight-src'
 
 ssh -t "$HOST" "sudo ~/moonlight-src/setup.sh $*"

@@ -66,7 +66,12 @@ The ESP32 only has 2.4 GHz Wi-Fi, so pick a 2.4 GHz network (most routers broadc
 
 Open **http://moonlight.local** on the same network: color temperature or custom color, brightness,
 on/off hours, location, number of LEDs, power supply limit, a 20-second preview of a whole lunar month,
-and **Reset Wi-Fi**. See the Pi README for details; everything works the same.
+**Reset Wi-Fi** and **Software update**. See the Pi README for details; everything works the same.
+
+**Software update** checks this repository's GitHub releases and installs the attached `moonlight-esp32.bin`
+over Wi-Fi: it's written to the second app slot while the lamp keeps running, checked, and then the lamp
+restarts into it (about a minute). Settings and Wi-Fi are kept. GitHub's certificate is verified with the
+root certificates in `src/github_ca.h`. To publish a release, see "Publishing a release" in the Pi README.
 
 ## Differences from the Pi version
 
@@ -78,7 +83,8 @@ and **Reset Wi-Fi**. See the Pi README for details; everything works the same.
 | Settings / state | `/etc/moonlight`, `/var/lib/moonlight` | JSON files in on-chip flash (LittleFS) |
 | Time zones | system zoneinfo | built-in table in `src/tz_db.h` (regenerate with `python3 tools/gen_tz.py`) |
 | HTTPS | certificates checked | certificates not checked (public, harmless data: moon phase and place names) |
-| Install / update | `setup.sh`, systemd | `pio run -t upload` |
+| Install | `setup.sh`, systemd | `pio run -t upload` (USB) |
+| Software update | downloads the release source, runs `setup.sh` | downloads `moonlight-esp32.bin`, flashes the other app slot |
 | Logs | `journalctl -u moonlight` | `pio device monitor` |
 
 ## Troubleshooting
@@ -91,6 +97,12 @@ and **Reset Wi-Fi**. See the Pi README for details; everything works the same.
 | LEDs flicker or show wrong colors | Check the level shifter and the shared ground; lower the brightness |
 | Moved to a new router | Hold BOOT for 5 s, or use **Reset Wi-Fi** on the settings page |
 | Anything else | `pio device monitor` shows what the lamp is doing |
+
+## Version
+
+`MOONLIGHT_VERSION` comes from the repository's `VERSION` file at build time (`tools/version.py`).
+`MOONLIGHT_VERSION_OVERRIDE=0.1.0 pio run -t upload` flashes a build that reports an older version, which is
+handy for trying a software update from the newest release.
 
 ## Development
 

@@ -40,7 +40,8 @@ std::string with_params(const std::string& url, const Params& params) {
   return out;
 }
 
-bool get_json(const std::string& url, JsonDocument& doc, std::string& err, uint32_t timeout_ms) {
+bool get_json(const std::string& url, JsonDocument& doc, std::string& err, uint32_t timeout_ms, const char* ca_certs,
+              JsonDocument* filter) {
   if (WiFi.status() != WL_CONNECTED) {
     err = "no Wi-Fi connection";
     return false;
@@ -48,9 +49,12 @@ bool get_json(const std::string& url, JsonDocument& doc, std::string& err, uint3
   std::unique_ptr<WiFiClient> client;
   if (url.rfind("https://", 0) == 0) {
     auto* secure = new WiFiClientSecure();
-    // Certificates aren't checked: the data is public and harmless (moon phase, place names),
-    // and a CA bundle would need updating over the lamp's lifetime.
-    secure->setInsecure();
+    if (ca_certs) {
+      secure->setCACert(ca_certs);
+    } else {
+      // Not checked for public, harmless data (moon phase, place names); software updates pass roots.
+      secure->setInsecure();
+    }
     client.reset(secure);
   } else {
     client.reset(new WiFiClient());
@@ -73,7 +77,8 @@ bool get_json(const std::string& url, JsonDocument& doc, std::string& err, uint3
   }
   String body = http.getString();
   http.end();
-  DeserializationError e = deserializeJson(doc, body);
+  DeserializationError e =
+      filter ? deserializeJson(doc, body, DeserializationOption::Filter(*filter)) : deserializeJson(doc, body);
   if (e) {
     err = std::string("bad JSON: ") + e.c_str();
     return false;

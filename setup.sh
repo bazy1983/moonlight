@@ -57,6 +57,7 @@ install -d -m 755 "$APP_DIR" "$CONF_DIR" "$STATE_DIR"
 rm -rf "$APP_DIR/moonlight"
 cp -r "$SRC_DIR/moonlight" "$APP_DIR/"
 find "$APP_DIR/moonlight" -name __pycache__ -prune -exec rm -rf {} +
+[ -f "$SRC_DIR/VERSION" ] && cp "$SRC_DIR/VERSION" "$APP_DIR/moonlight/VERSION"  # shown under Software update
 [ -x "$APP_DIR/venv/bin/python" ] || python3 -m venv --system-site-packages "$APP_DIR/venv"
 "$APP_DIR/venv/bin/pip" install -q --disable-pip-version-check --upgrade rpi_ws281x
 PY="env PYTHONPATH=$APP_DIR MOONLIGHT_CONFIG=$CONF_DIR/config.json $APP_DIR/venv/bin/python"
